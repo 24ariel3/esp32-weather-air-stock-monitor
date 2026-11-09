@@ -6,8 +6,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "time_manager.h"
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 
 // BSEC and BME68x headers
@@ -19,17 +21,48 @@
 
 static const char *TAG = "BSEC";
 
-// State save interval: 60 minutes (in nanoseconds)
-#define BSEC_STATE_SAVE_INTERVAL_NS (60LL * 60 * 1000 * 1000 * 1000)
+#define BSEC_USE_ROUNDED_WAIT 1
 
 // Additional enclosure heating beyond BSEC's sensor-heater compensation.
 #define BSEC_HEAT_SOURCE_OFFSET_C 1.5f
 
 #define BSEC_NVS_NAMESPACE "bsec_storage"
 #define BSEC_NVS_KEY_STATE "state"
+#define BSEC_NVS_KEY_RESET_DONE "cal_reset_v1"
 
 // Global BSEC work buffer (static allocation)
 static uint8_t bsec_mem_block[BSEC_MAX_WORKBUFFER_SIZE];
+
+static esp_err_t bsec_reset_state_once(void) {
+  nvs_handle_t handle;
+  esp_err_t err = nvs_open(BSEC_NVS_NAMESPACE, NVS_READWRITE, &handle);
+  if (err != ESP_OK) return err;
+
+  uint8_t reset_done = 0;
+  err = nvs_get_u8(handle, BSEC_NVS_KEY_RESET_DONE, &reset_done);
+  if (err == ESP_OK && reset_done == 1) {
+    ESP_LOGI(TAG, "Calibration reset already completed; retaining saved state");
+    goto done;
+  }
+  if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) goto done;
+
+  err = nvs_erase_key(handle, BSEC_NVS_KEY_STATE);
+  if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+  if (err != ESP_OK) goto done;
+  // Persist deletion before marking completion, so a power cut can safely retry.
+  err = nvs_commit(handle);
+  if (err != ESP_OK) goto done;
+  err = nvs_set_u8(handle, BSEC_NVS_KEY_RESET_DONE, 1);
+  if (err != ESP_OK) goto done;
+  err = nvs_commit(handle);
+  if (err == ESP_OK) {
+    ESP_LOGI(TAG, "One-time calibration reset complete; starting fresh (3s/28d)");
+  }
+
+done:
+  nvs_close(handle);
+  return err;
+}
 
 void bsec_load_state(void) {
   nvs_handle_t my_handle;
@@ -81,6 +114,9 @@ void bsec_save_state(void) {
           ESP_LOGI(TAG, "BSEC state saved to NVS");
         }
       }
+      if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to save BSEC state to NVS: %s", esp_err_to_name(err));
+      }
       nvs_close(my_handle);
     } else {
       ESP_LOGE(TAG, "Failed to open NVS for writing: %s", esp_err_to_name(err));
@@ -88,6 +124,27 @@ void bsec_save_state(void) {
   } else {
     ESP_LOGE(TAG, "Failed to get BSEC state: %d", ret);
   }
+}
+
+static void bsec_save_state_if_due(void) {
+  static int64_t observed_hour = -1;
+  static int64_t last_attempt_hour = -1;
+
+  if (!time_manager_has_valid_time()) {
+    observed_hour = -1;
+    return;
+  }
+
+  time_t now = time(NULL);
+  int64_t hour = (int64_t)now / 3600;
+  int64_t previous_hour = observed_hour;
+  observed_hour = hour;
+  // Seed on clock acquisition; skip missed boundaries and backward corrections.
+  if (previous_hour < 0 || hour <= previous_hour || now % 3600 >= 60 ||
+      hour == last_attempt_hour) return;
+
+  last_attempt_hour = hour;
+  bsec_save_state();
 }
 
 // I2C Configuration moved to BSP
@@ -257,7 +314,7 @@ void bsec_task_impl(void *pvParameters) {
     return;
   }
 
-  // Set BSEC Configuration (Generic 3.3V 3s 4d)
+  // Set BSEC Configuration (Generic 3.3V 3s 28d)
   // This is required to match the LP sample rate (3s) and avoid the 5-min ULP
   // wait
   ret = bsec_set_configuration(bsec_config_iaq, bsec_config_iaq_len,
@@ -272,10 +329,18 @@ void bsec_task_impl(void *pvParameters) {
   ESP_LOGI(TAG, "BSEC version: %d.%d.%d.%d", version_io.major, version_io.minor,
            version_io.major_bugfix, version_io.minor_bugfix);
 
+  ESP_LOGI(TAG, "BSEC wait timing: %s",
+           BSEC_USE_ROUNDED_WAIT ? "rounded up" : "previous (round down)");
   ESP_LOGI(TAG, "External heat-source compensation: %.1f C", BSEC_HEAT_SOURCE_OFFSET_C);
 
   // Update subscription to desired sensors
   float sample_rate = BSEC_SAMPLE_RATE_LP;
+  esp_err_t state_err = bsec_reset_state_once();
+  if (state_err != ESP_OK) {
+    ESP_LOGE(TAG, "Calibration reset failed: %s", esp_err_to_name(state_err));
+    vTaskDelete(NULL);
+    return;
+  }
   // Load previous state if available
   bsec_load_state();
 
@@ -352,21 +417,12 @@ void bsec_task_impl(void *pvParameters) {
     bsec_bme_settings_t sensor_settings;
     memset(&sensor_settings, 0, sizeof(sensor_settings));
 
+    bsec_save_state_if_due();
     // Main BSEC Loop
     while (1) {
       // 1. Get next sensor settings from BSEC
       int64_t timestamp_ns = bsec_get_timestamp_ns();
       ret = bsec_sensor_control(timestamp_ns, &sensor_settings);
-
-      // Save state periodically (moved here since inner loop never exits)
-      static int64_t last_save_time_ns = 0;
-      if (last_save_time_ns == 0) {
-        last_save_time_ns = timestamp_ns;
-      }
-      if ((timestamp_ns - last_save_time_ns) >= BSEC_STATE_SAVE_INTERVAL_NS) {
-        bsec_save_state();
-        last_save_time_ns = timestamp_ns;
-      }
 
       if (ret < BSEC_OK) {
         ESP_LOGE(TAG, "bsec_sensor_control failed: %d", ret);
@@ -537,12 +593,21 @@ void bsec_task_impl(void *pvParameters) {
             ESP_LOGW(TAG, "bsec_do_steps failed: %d", ret);
           }
         }
+        bsec_save_state_if_due();
       } else {
         int64_t next_call_ns = sensor_settings.next_call;
         int64_t now_ns = bsec_get_timestamp_ns();
         if (next_call_ns > now_ns) {
+#if BSEC_USE_ROUNDED_WAIT
+          int64_t wait_ns = next_call_ns - now_ns;
+          // Round up so sub-tick waits block instead of spinning.
+          TickType_t wait_ticks = (TickType_t)(
+              (wait_ns * configTICK_RATE_HZ + 999999999LL) / 1000000000LL);
+          vTaskDelay(wait_ticks);
+#else
           int64_t wait_us = (next_call_ns - now_ns) / 1000;
           vTaskDelay(pdMS_TO_TICKS(wait_us / 1000));
+#endif
         } else {
           vTaskDelay(pdMS_TO_TICKS(10));
         }

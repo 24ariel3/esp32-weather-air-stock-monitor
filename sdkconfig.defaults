@@ -20,10 +20,16 @@ CONFIG_LV_MEM_SIZE_KILOBYTES=104
 # CPU Frequency - 80MHz for maximum power saving (default is 240MHz)
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_80=y
 
+# shortcut: -O2 regresses touch; keep -Og until optimized builds pass hardware tests.
+CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
+# CONFIG_COMPILER_OPTIMIZATION_PERF is not set
+# Match the working -Og comparison image's RTOS settings.
+# CONFIG_FREERTOS_TASK_FUNCTION_WRAPPER is not set
+
 # Keep ADC on during touch reads; display.c powers down afterward to rearm PENIRQ.
 CONFIG_XPT2046_INTERRUPT_MODE=n
 
-# The display owns a no-light-sleep lock until its 60-second idle timeout.
+# The display owns a no-light-sleep lock until its 30-second idle timeout.
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 CONFIG_FREERTOS_IDLE_TIME_BEFORE_SLEEP=3

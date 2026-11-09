@@ -192,7 +192,7 @@ int main(void) {
 
 def display_tests():
     text = source('components/display/src/display.c')
-    definitions = '\n'.join(re.findall(r'^#define DISPLAY_(?:IDLE_PERIOD_MS|ACTIVE_PERIOD_MS).*',text,re.M))
+    definitions = '\n'.join(re.findall(r'^#define DISPLAY_(?:IDLE_DIM_MS|IDLE_PERIOD_MS|ACTIVE_PERIOD_MS).*',text,re.M))
     mock = r'''
 #define CONFIG_PM_ENABLE 1
 typedef struct {uint32_t period;int ready;} lv_timer_t;
@@ -215,13 +215,15 @@ static uint32_t delay_for(uint32_t delay_ms) {
 return delay_ms;
 }
 int main(void) {
- set_display_idle(true,false);assert(!locks && dimmed && refresh.period==1000 && input.period==1000 && animation.period==1000);
+ assert(DISPLAY_IDLE_DIM_MS==30000);
+ set_display_idle(29999>=DISPLAY_IDLE_DIM_MS,false);assert(locks==1 && !dimmed);
+ set_display_idle(30000>=DISPLAY_IDLE_DIM_MS,false);assert(!locks && dimmed && refresh.period==1000 && input.period==1000 && animation.period==1000);
  assert(delay_for(1)==1000 && delay_for(33)==1000 && delay_for(UINT32_MAX)==1000);
  set_display_idle(true,false);assert(!locks);
  set_display_idle(false,true);assert(locks==1 && !dimmed && refresh.period==33 && input.period==33 && animation.period==33 && input.ready==1 && refresh.ready==1);
  assert(delay_for(0)==1 && delay_for(5)==5 && delay_for(1000)==33);
  set_display_idle(false,true);assert(locks==1);
- puts("PASS: idle/active timers, immediate read/render and balanced sleep locks");
+ puts("PASS: shared 30-second idle/dim boundary, immediate read/render and balanced sleep locks");
 }
 ''')
 
@@ -258,6 +260,137 @@ int main(void) {
     init = function(text, 'display_init')
     assert '.clk_cfg = LEDC_USE_RC_FAST_CLK' in init
     assert '.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE' in init
+
+
+def wifi_tests():
+    wifi = source('components/wifi_connect/src/wifi_connect.c')
+    header = source('components/wifi_connect/include/wifi_connect.h')
+    ui = source('main/ui_updater.c')
+    enums = '\n'.join(re.search(r'typedef enum\s*\{[^}]+\}\s*' + name + ';', header)[0]
+                      for name in ('wifi_connection_state_t', 'wifi_power_owner_t'))
+    globals_ = wifi[wifi.index('static EventGroupHandle_t'):wifi.index('static void reconnect_last_network')]
+    ui_holds = ui[ui.index('// Tab indices for Screen2'):ui.index('// Helper: navigate to Screen2')]
+    mock = r'''
+#define portMAX_DELAY (-1)
+#define BIT0 1
+#define BIT1 2
+#define WIFI_EVENT 1
+#define IP_EVENT 2
+#define WIFI_EVENT_STA_START 1
+#define WIFI_EVENT_STA_DISCONNECTED 2
+#define IP_EVENT_STA_GOT_IP 3
+#define WIFI_REASON_ASSOC_LEAVE 8
+#define WIFI_IF_STA 0
+#define WIFI_AUTH_WPA2_PSK 3
+#define WIFI_PS_MAX_MODEM 2
+#define NVS_READWRITE 1
+typedef void *EventGroupHandle_t;
+typedef int esp_event_base_t;
+typedef int nvs_handle_t;
+typedef struct {int reason;} wifi_event_sta_disconnected_t;
+typedef struct {int unused;} ip_event_got_ip_t;
+typedef struct {struct {uint8_t ssid[32],password[64],channel;bool bssid_set;
+ struct {int authmode;} threshold;struct {bool capable,required;} pmf_cfg;} sta;} wifi_config_t;
+typedef struct {uint8_t ssid[33],primary;} wifi_ap_record_t;
+static wifi_config_t configured;
+static wifi_ap_record_t connected_ap;
+static unsigned event_bits,starts,stops,connects;
+static bool fail_start,fail_ap_info;
+static size_t strlcpy(char *out,const char *in,size_t size) {
+ size_t length=strlen(in);if(size){size_t n=length<size-1?length:size-1;memcpy(out,in,n);out[n]=0;}return length;
+}
+static void xEventGroupClearBits(void *group,unsigned bits){event_bits&=~bits;}
+static void xEventGroupSetBits(void *group,unsigned bits){event_bits|=bits;}
+static esp_err_t esp_wifi_start(void){starts++;if(fail_start){fail_start=false;return ESP_FAIL;}return ESP_OK;}
+static esp_err_t esp_wifi_stop(void){stops++;return ESP_OK;}
+static esp_err_t esp_wifi_disconnect(void){return ESP_OK;}
+static esp_err_t esp_wifi_connect(void){assert(!mutex_held);connects++;return ESP_OK;}
+static esp_err_t esp_wifi_set_config(int mode,const wifi_config_t *config){assert(!mutex_held);configured=*config;return ESP_OK;}
+static esp_err_t esp_wifi_get_config(int mode,wifi_config_t *config){assert(!mutex_held);*config=configured;return ESP_OK;}
+static esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap){assert(!mutex_held);*ap=connected_ap;return fail_ap_info?ESP_FAIL:ESP_OK;}
+static esp_err_t esp_wifi_set_ps(int mode){assert(mode==WIFI_PS_MAX_MODEM);return ESP_OK;}
+static esp_err_t wifi_save_credentials(const char *ssid,const char *password){assert(!mutex_held);return ESP_OK;}
+static esp_err_t nvs_open(const char *name,int mode,nvs_handle_t *handle){*handle=1;return ESP_OK;}
+static esp_err_t nvs_set_str(nvs_handle_t handle,const char *key,const char *value){return ESP_OK;}
+static esp_err_t nvs_commit(nvs_handle_t handle){return ESP_OK;}
+static void nvs_close(nvs_handle_t handle){}
+static void reconnect_last_network(void){}
+typedef struct {int code;} lv_event_t;
+typedef int lv_event_code_t;
+#define LV_EVENT_VALUE_CHANGED 1
+#define LV_OBJ_FLAG_HIDDEN 1
+static int dashboard,settings,tabview;
+static void *ui_Screen2=&settings,*current_screen=&dashboard,*ui_TabView1=&tabview;
+static void *ui_Keyboard,*ui_TextAreaNetworkPassword,*ui_TextAreaStockTicker,*ui_TextAreaWeatherCityName;
+static uint32_t current_tab;
+static int lv_event_get_code(lv_event_t *event){return event->code;}
+static uint32_t lv_tabview_get_tab_active(void *view){return current_tab;}
+static void *lv_screen_active(void){return current_screen;}
+static void lv_obj_add_flag(void *obj,int flag){}
+static void lv_obj_clear_flag(void *obj,int flag){}
+static void lv_keyboard_set_textarea(void *keyboard,void *area){}
+'''
+    functions = ''.join(function(wifi, name) for name in
+                        ('wifi_power_acquire', 'wifi_power_release', 'wifi_connect_to_ap', 'event_handler'))
+    checks = r'''
+static void got_ip(const char *ssid,uint8_t channel) {
+ strlcpy((char *)connected_ap.ssid,ssid,sizeof(connected_ap.ssid));connected_ap.primary=channel;
+ ip_event_got_ip_t event={0};event_handler(NULL,IP_EVENT,IP_EVENT_STA_GOT_IP,&event);
+ assert(!mutex_held);
+}
+int main(void) {
+ s_wifi_initialized=true;s_power_mutex=(void *)1;
+ assert(wifi_connect_to_ap(NULL,"secret")==ESP_ERR_INVALID_ARG);
+ assert(wifi_connect_to_ap("alpha",NULL)==ESP_ERR_INVALID_ARG);
+ assert(wifi_connect_to_ap("alpha","secret")==ESP_ERR_INVALID_STATE);
+ assert(wifi_power_acquire(WIFI_POWER_STARTUP)==ESP_OK);
+ assert(wifi_connect_to_ap("alpha","secret")==ESP_OK && configured.sta.channel==0);
+ assert(!configured.sta.bssid_set && configured.sta.threshold.authmode==WIFI_AUTH_WPA2_PSK);
+ assert(configured.sta.pmf_cfg.capable && !configured.sta.pmf_cfg.required);
+ got_ip("alpha",6);assert(s_last_ap_channel==6 && !strcmp(s_last_ap_ssid,"alpha"));
+ wifi_power_release(WIFI_POWER_STARTUP);assert(stops==1 && !s_radio_running);
+ wifi_event_sta_disconnected_t disconnected={0};
+ unsigned before=connects;event_handler(NULL,WIFI_EVENT,WIFI_EVENT_STA_DISCONNECTED,&disconnected);
+ assert(connects==before); // Intentional radio-off must not reconnect.
+ assert(wifi_power_acquire(WIFI_POWER_SYNC)==ESP_OK);
+ assert(wifi_connect_to_ap("alpha","secret")==ESP_OK && configured.sta.channel==6);
+ // Model the driver's fallback finding the same AP on a different channel.
+ got_ip("alpha",11);
+ assert(wifi_connect_to_ap("alpha","secret")==ESP_OK && configured.sta.channel==11);
+ assert(!configured.sta.bssid_set);
+ assert(wifi_connect_to_ap("beta","secret")==ESP_OK && configured.sta.channel==0);
+ got_ip("beta",1);fail_ap_info=true;got_ip("beta",9);fail_ap_info=false;
+ assert(wifi_connect_to_ap("beta","secret")==ESP_OK && configured.sta.channel==1);
+ memset(s_last_ap_ssid,0,sizeof(s_last_ap_ssid));s_last_ap_channel=0;
+ assert(wifi_connect_to_ap("beta","secret")==ESP_OK && configured.sta.channel==0);
+ wifi_power_release(WIFI_POWER_SYNC);assert(!s_radio_running);
+ lv_event_t change={LV_EVENT_VALUE_CHANGED};current_screen=ui_Screen2;current_tab=TAB_IDX_NETWORK;
+ ui_event_TabView_ValueChanged(&change);ui_event_TabView_ValueChanged(&change);
+ assert(s_network_ui_wifi_held && s_power_holds[WIFI_POWER_NETWORK_UI]==1 && s_radio_running);
+ current_tab=TAB_IDX_STOCK;ui_event_TabView_ValueChanged(&change);
+ assert(!s_network_ui_wifi_held && !s_radio_running);
+ unsigned previous_starts=starts;current_screen=&dashboard;current_tab=TAB_IDX_NETWORK;
+ ui_event_TabView_ValueChanged(&change);assert(starts==previous_starts && !s_network_ui_wifi_held);
+ // Unloading releases only the UI owner, even without a BACK-button event.
+ for(int owner=0;owner<WIFI_POWER_OWNER_COUNT;owner++) {
+  if(owner==WIFI_POWER_NETWORK_UI)continue;
+  current_screen=ui_Screen2;ui_event_TabView_ValueChanged(&change);
+  assert(wifi_power_acquire(owner)==ESP_OK);
+  current_screen=&dashboard;ui_event_Screen2_Unloaded(&change);ui_event_Screen2_Unloaded(&change);
+  assert(!s_network_ui_wifi_held && s_power_holds[WIFI_POWER_NETWORK_UI]==0 && s_radio_running);
+  assert(s_power_holds[owner]==1);wifi_power_release(owner);assert(!s_radio_running);
+ }
+ current_screen=ui_Screen2;fail_start=true;ui_event_TabView_ValueChanged(&change);
+ assert(!s_network_ui_wifi_held && !s_radio_running && !s_power_holds[WIFI_POWER_NETWORK_UI]);
+ ui_event_TabView_ValueChanged(&change);assert(s_network_ui_wifi_held && s_radio_running);
+ ui_event_Screen2_Unloaded(&change);assert(!s_radio_running && !mutex_held);
+ puts("PASS: AP channel hints/fallback updates and Network-tab ownership/unload isolation");
+}
+'''
+    run('wifi', enums + '\n' + mock + globals_ + functions + ui_holds
+        + function(ui, 'ui_event_TabView_ValueChanged') + checks)
+    assert re.search(r'lv_obj_add_event_cb\(ui_Screen2,\s*ui_event_Screen2_Unloaded,\s*'
+                     r'LV_EVENT_SCREEN_UNLOADED,\s*NULL\)', function(ui, 'ui_updater_init'))
 
 
 def http_tests():
@@ -445,6 +578,235 @@ int main(void) {
     assert callback.index('update_stock_market_ui(now_epoch)') < callback.index('stock_get_last_updated_time()')
     assert 'update_stock_market_ui(time(NULL))' in function(ui, 'ui_updater_init')
     run('dashboard', mock + declarations + sensor_type + helpers + main)
+
+
+def bsec_wait_tests():
+    integration = source('components/bsec_bme680/src/bsec_integration.c')
+    timing_define = re.search(r'^#define BSEC_USE_ROUNDED_WAIT [01]$', integration, re.M)[0]
+    start = integration.index('        int64_t next_call_ns = sensor_settings.next_call;')
+    wait = integration[start:integration.index('\n      }', start)]
+    harness = r'''
+#undef pdMS_TO_TICKS
+#define configTICK_RATE_HZ 100
+#define pdMS_TO_TICKS(ms) ((uint64_t)(ms)*configTICK_RATE_HZ/1000)
+typedef uint32_t TickType_t;
+static TickType_t waited;
+static int delay_calls;
+static int64_t bsec_get_timestamp_ns(void){return 1234567890123LL;}
+static void vTaskDelay(TickType_t ticks){waited=ticks;delay_calls++;}
+static void wait_for_next(int64_t remaining_ns) {
+ struct {int64_t next_call;} sensor_settings={bsec_get_timestamp_ns()+remaining_ns};
+'''+wait+r'''
+}
+int main(void) {
+ const struct {int64_t remaining_ns;TickType_t previous,rounded;} cases[]={
+  {1,0,1},{999,0,1},{100000,0,1},{999999,0,1},{1000000,0,1},
+  {5000000,0,1},{9000000,0,1},{9999999,0,1},{10000000,1,1},
+  {10000001,1,2},{11000000,1,2},{2999000000LL,299,300},
+  {3000000000LL,300,300},{0,1,1},{-1,1,1},{-1000000000LL,1,1}
+ };
+ for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++){
+  waited=UINT32_MAX;delay_calls=0;wait_for_next(cases[i].remaining_ns);
+  TickType_t expected=BSEC_USE_ROUNDED_WAIT?cases[i].rounded:cases[i].previous;
+  assert(delay_calls==1 && waited==expected);
+ }
+ printf("PASS: BSEC %s waits at 100 Hz, including sub-tick and overdue deadlines\n",
+        BSEC_USE_ROUNDED_WAIT?"rounded":"previous");
+}
+'''
+    run('bsec_wait_default', timing_define + '\n' + harness)
+    alternate_define = timing_define[:-1] + ('1' if timing_define[-1] == '0' else '0')
+    run('bsec_wait_alternate', alternate_define + '\n' + harness)
+
+
+def bsec_state_save_tests():
+    integration = source('components/bsec_bme680/src/bsec_integration.c')
+    defines = '\n'.join(re.findall(r'^#define BSEC_NVS_.*', integration, re.M))
+    harness = r'''
+#undef ESP_LOGE
+#undef ESP_LOGI
+#define ESP_LOGE(...) ((void)error_logs++)
+#define ESP_LOGI(tag,fmt,...) ((void)(success_logs+=!strcmp(fmt,"BSEC state saved to NVS")))
+#define BSEC_MAX_STATE_BLOB_SIZE 180
+#define BSEC_MAX_WORKBUFFER_SIZE 4096
+#define BSEC_OK 0
+#define NVS_READWRITE 1
+typedef int nvs_handle_t;
+static uint8_t bsec_mem_block[BSEC_MAX_WORKBUFFER_SIZE];
+static time_t wall;
+static bool valid_clock,opened;
+static int failure,attempts,opens,sets,commits,closes,error_logs,success_logs;
+static bool time_manager_has_valid_time(void){return valid_clock;}
+static time_t mock_time(time_t *out){if(out)*out=wall;return wall;}
+#define time mock_time
+static int bsec_get_state(int id,uint8_t *blob,uint32_t capacity,
+                          uint8_t *work,uint32_t work_size,uint32_t *size){
+ assert(!id && capacity==180 && work_size==4096);attempts++;
+ if(failure==1)return -1;
+ memcpy(blob,"new",3);*size=3;return BSEC_OK;
+}
+static esp_err_t nvs_open(const char *ns,int mode,nvs_handle_t *h){
+ assert(!strcmp(ns,"bsec_storage") && mode==NVS_READWRITE && !opened);opens++;
+ if(failure==2)return ESP_FAIL;
+ opened=true;*h=1;return ESP_OK;
+}
+static esp_err_t nvs_set_blob(nvs_handle_t h,const char *key,const void *blob,size_t size){
+ assert(opened && !strcmp(key,"state") && size==3 && !memcmp(blob,"new",3));sets++;
+ return failure==3?ESP_FAIL:ESP_OK;
+}
+static esp_err_t nvs_commit(nvs_handle_t h){
+ assert(opened);commits++;return failure==4?ESP_FAIL:ESP_OK;
+}
+static void nvs_close(nvs_handle_t h){assert(opened);opened=false;closes++;}
+''' + function(integration, 'bsec_save_state') + function(integration, 'bsec_save_state_if_due') + r'''
+static void check(time_t epoch,bool valid,int expected){
+ wall=epoch;valid_clock=valid;bsec_save_state_if_due();
+ assert(attempts==expected && !opened);
+}
+int main(void){
+ const time_t day=BASE_EPOCH;
+ const time_t hour=3600;
+ check(0,false,0);check(day+14*hour,false,0);
+ check(day+14*hour+23*60,true,0);
+ check(day+15*hour+2,true,1);check(day+15*hour+3,true,1);
+ check(day+15*hour+59,true,1);check(day+15*hour+60,true,1);
+ check(day+16*hour+3,true,2);
+ // Forward correction misses whole hours, then resumes at the next boundary.
+ check(day+18*hour+45*60,true,2);check(day+19*hour+2,true,3);
+ // Backward correction neither saves immediately nor replays the last attempt.
+ check(day+19*hour-1,true,3);check(day+19*hour+1,true,3);
+ check(day+20*hour+2,true,4);
+ check(0,false,4);check(day+23*hour+10*60,true,4);
+ check(day+24*hour+1,true,5); // Midnight.
+ check(0,false,5);check(day+25*hour+10,true,5); // Acquisition during HH:00.
+ check(day+26*hour+1,true,6);
+ check(day+27*hour+60,true,6); // First processing pass missed HH:00.
+ check(day+28*hour+59,true,7);check(day+29*hour+60,true,7);
+ check(day+30*hour,true,8);
+ check(day+33*hour+30,true,9); // One attempt, no catch-up burst.
+ check(day+33*hour+1,true,9);
+ check(day+33*hour-1,true,9);check(day+33*hour+2,true,9);
+ check(day+34*hour+1,true,10);
+ assert(success_logs==10 && error_logs==0);
+ // Every failure is logged once, with no in-hour retry or false success.
+ for(int fail=1;fail<=4;fail++){
+  failure=fail;
+  time_t boundary=day+(35+(fail-1)*2)*hour;
+  int before=attempts,old_errors=error_logs,old_success=success_logs;
+  int old_opens=opens,old_sets=sets,old_commits=commits,old_closes=closes;
+  check(boundary+2,true,before+1);
+  assert(error_logs==old_errors+1 && success_logs==old_success);
+  assert(opens-old_opens==(fail>=2));
+  assert(sets-old_sets==(fail>=3) && commits-old_commits==(fail==4));
+  assert(closes-old_closes==(fail>=3));
+  check(boundary+3,true,before+1);check(boundary+59,true,before+1);
+  failure=0;check(boundary+hour+2,true,before+2);
+  assert(success_logs==old_success+1);
+ }
+ int count=attempts;
+ // Israel's spring-forward clock change still crosses one real UTC hour.
+ check(0,false,count);check(SPRING_EPOCH-1,true,count);
+ check(SPRING_EPOCH+2,true,++count);
+ // Israel's repeated local hour in autumn has distinct UTC hour identifiers.
+ check(0,false,count);check(AUTUMN_EPOCH-1,true,count);
+ check(AUTUMN_EPOCH+2,true,++count);
+ check(AUTUMN_EPOCH+hour+2,true,++count);
+ puts("PASS: BSEC clock-hour saves, clock acquisition/jumps/DST, missed slots and storage failures");
+}
+'''
+    for name, value in {
+        'BASE_EPOCH': epoch('2026-01-12T00:00:00'),
+        'SPRING_EPOCH': epoch('2026-03-27T00:00:00'),
+        'AUTUMN_EPOCH': epoch('2026-10-24T22:00:00'),
+    }.items():
+        harness = harness.replace(name, str(value) + 'LL')
+    run('bsec_state_save', defines + '\n' + harness)
+    task = function(integration, 'bsec_task_impl')
+    calls = [m.start() for m in re.finditer(r'bsec_save_state_if_due\(\);', task)]
+    assert len(calls) == 2
+    assert task.index('bsec_update_subscription(') < calls[0] < task.rindex('bsec_sensor_control(')
+    assert task.index('bsec_do_steps(') < calls[1] < task.index('int64_t next_call_ns')
+    assert 'last_save_time_ns' not in task and 'bsec_save_state();' not in task
+    assert re.search(r'PRIV_REQUIRES[^)]*\btime_manager\b',
+                     source('components/bsec_bme680/CMakeLists.txt'))
+
+
+def bsec_state_reset_tests():
+    integration = source('components/bsec_bme680/src/bsec_integration.c')
+    defines = '\n'.join(re.findall(r'^#define BSEC_NVS_.*', integration, re.M))
+    harness = r'''
+#define NVS_READWRITE 1
+#define ESP_ERR_NVS_NOT_FOUND 11
+typedef int nvs_handle_t;
+static bool state_exists,marker_exists,delete_pending,marker_pending,opened;
+static int failure,erases,commits,sets,closes;
+static esp_err_t nvs_open(const char *ns,int mode,nvs_handle_t *h){
+ assert(!strcmp(ns,"bsec_storage") && mode==NVS_READWRITE && !opened);
+ if(failure==1)return ESP_FAIL;
+ opened=true;*h=1;return ESP_OK;
+}
+static esp_err_t nvs_get_u8(nvs_handle_t h,const char *key,uint8_t *value){
+ assert(opened && !strcmp(key,BSEC_NVS_KEY_RESET_DONE));
+ if(failure==2)return ESP_FAIL;
+ if(!marker_exists)return ESP_ERR_NVS_NOT_FOUND;
+ *value=1;return ESP_OK;
+}
+static esp_err_t nvs_erase_key(nvs_handle_t h,const char *key){
+ assert(opened && !strcmp(key,"state"));erases++;
+ if(failure==3)return ESP_FAIL;
+ if(!state_exists)return ESP_ERR_NVS_NOT_FOUND;
+ delete_pending=true;return ESP_OK;
+}
+static esp_err_t nvs_set_u8(nvs_handle_t h,const char *key,uint8_t value){
+ assert(opened && !state_exists && commits==1);
+ assert(!strcmp(key,BSEC_NVS_KEY_RESET_DONE) && value==1);sets++;
+ if(failure==5)return ESP_FAIL;
+ marker_pending=true;return ESP_OK;
+}
+static esp_err_t nvs_commit(nvs_handle_t h){
+ assert(opened);commits++;
+ if((failure==4 && commits==1)||(failure==6 && commits==2))return ESP_FAIL;
+ if(delete_pending)state_exists=false;
+ if(marker_pending)marker_exists=true;
+ delete_pending=marker_pending=false;return ESP_OK;
+}
+static void nvs_close(nvs_handle_t h){
+ assert(opened);opened=false;closes++;
+ delete_pending=marker_pending=false;
+}
+''' + function(integration, 'bsec_reset_state_once') + r'''
+static void boot(bool state,bool marker,int fail){
+ assert(!opened);state_exists=state;marker_exists=marker;failure=fail;
+ erases=commits=sets=closes=0;
+}
+int main(void){
+ boot(true,false,0);assert(bsec_reset_state_once()==ESP_OK);
+ assert(!state_exists && marker_exists && erases==1 && commits==2 && sets==1 && closes==1);
+ // Later boots preserve newly saved calibration without NVS writes.
+ for(int i=0;i<10;i++){
+  boot(true,true,0);assert(bsec_reset_state_once()==ESP_OK);
+  assert(state_exists && marker_exists && !erases && !commits && !sets && closes==1);
+ }
+ boot(false,false,0);assert(bsec_reset_state_once()==ESP_OK);
+ assert(!state_exists && marker_exists);
+ for(int fail=1;fail<=6;fail++){
+  boot(true,false,fail);assert(bsec_reset_state_once()==ESP_FAIL);
+  assert(!marker_exists && !opened && closes==(fail!=1));
+  if(fail>=5)assert(!state_exists);
+  // Simulate reboot after a failure/power cut, keeping durable NVS contents.
+  boot(state_exists,marker_exists,0);assert(bsec_reset_state_once()==ESP_OK);
+  assert(!state_exists && marker_exists);
+ }
+ puts("PASS: one-time BSEC reset, retained recalibration, missing state and interrupted/error retries");
+}
+'''
+    run('bsec_state_reset', defines + '\n' + harness)
+    task = function(integration, 'bsec_task_impl')
+    reset = task.index('esp_err_t state_err = bsec_reset_state_once();')
+    restore = task.index('bsec_load_state();')
+    assert reset < restore
+    assert 'vTaskDelete(NULL);' in task[reset:restore]
+    assert 'return;' in task[reset:restore]
 
 
 def bsec_input_tests():
@@ -800,8 +1162,12 @@ int main(void) {
 if __name__ == '__main__':
     schedule_tests()
     display_tests()
+    wifi_tests()
     http_tests()
     stock_tests()
     dashboard_tests()
+    bsec_wait_tests()
+    bsec_state_save_tests()
+    bsec_state_reset_tests()
     bsec_input_tests()
     battery_keep_alive_tests()

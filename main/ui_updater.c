@@ -624,7 +624,7 @@ static void ui_update_timer_cb(lv_timer_t *timer) {
 
   int64_t diff = esp_timer_get_time() - start_all;
   if (diff > 5000)
-    ESP_LOGI(TAG, "UI update loop took %lld us", diff);
+    ESP_LOGD(TAG, "UI update loop took %lld us", diff);
 }
 
 // --- WiFi Scan Logic ---
@@ -740,6 +740,11 @@ static void set_network_ui_wifi_hold(bool held) {
   }
 }
 
+static void ui_event_Screen2_Unloaded(lv_event_t *e) {
+  (void)e;
+  set_network_ui_wifi_hold(false);
+}
+
 // Helper: navigate to Screen2 and select a specific tab
 static void navigate_to_screen2_tab(uint32_t tab_idx) {
   _ui_screen_change(&ui_Screen2, LV_SCR_LOAD_ANIM_MOVE_LEFT, 100, 0,
@@ -840,7 +845,8 @@ static void ui_event_TabView_ValueChanged(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_VALUE_CHANGED) {
     uint32_t active_tab = lv_tabview_get_tab_active(ui_TabView1);
-    set_network_ui_wifi_hold(active_tab == TAB_IDX_NETWORK);
+    set_network_ui_wifi_hold(lv_screen_active() == ui_Screen2 &&
+                             active_tab == TAB_IDX_NETWORK);
     if (ui_Keyboard) {
       if (active_tab == TAB_IDX_SETTINGS) {
         lv_obj_add_flag(ui_Keyboard, LV_OBJ_FLAG_HIDDEN);
@@ -1229,6 +1235,11 @@ void ui_updater_init(void) {
 
   // Create timer that runs every 1000ms (1 second)
   lv_timer_create(ui_update_timer_cb, 1000, NULL);
+
+  if (ui_Screen2) {
+    lv_obj_add_event_cb(ui_Screen2, ui_event_Screen2_Unloaded,
+                        LV_EVENT_SCREEN_UNLOADED, NULL);
+  }
 
   // Manually attach event handler to the scan button
   // ui_ButtonNetworkScan should be available from ui.h

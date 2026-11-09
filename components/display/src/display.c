@@ -42,7 +42,7 @@ static bool s_display_idle = false;
 #if CONFIG_PM_ENABLE
 static esp_pm_lock_handle_t s_display_awake_lock;
 #endif
-#define DISPLAY_IDLE_DIM_MS 60000
+#define DISPLAY_IDLE_DIM_MS 30000
 #define DISPLAY_IDLE_BRIGHTNESS_MAX 20
 #define DISPLAY_ACTIVE_PERIOD_MS 33
 #define DISPLAY_IDLE_PERIOD_MS 1000
@@ -207,10 +207,10 @@ static void lvgl_task(void *arg) {
         max_handler_time = duration;
       }
 
-      // Log every 100 loops or if handler took > 100ms
+      // Detailed handler timings are available in diagnostic builds.
       loop_count++;
       if (duration > 100000) {
-        ESP_LOGI(TAG, "LVGL loop #%" PRIu32 ": handler=%d ms, max=%d ms",
+        ESP_LOGD(TAG, "LVGL loop #%" PRIu32 ": handler=%d ms, max=%d ms",
                  loop_count, (int)(duration / 1000),
                  (int)(max_handler_time / 1000));
       }

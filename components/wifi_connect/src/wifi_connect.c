@@ -23,6 +23,8 @@ static unsigned s_power_holds[WIFI_POWER_OWNER_COUNT];
 static bool s_wifi_initialized;
 static volatile bool s_radio_running;
 static volatile bool s_radio_requested;
+static char s_last_ap_ssid[33];
+static uint8_t s_last_ap_channel;
 
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAIL_BIT BIT1
@@ -88,6 +90,14 @@ static void event_handler(void *arg, esp_event_base_t event_base,
     xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
     s_is_connected = true;
     s_connection_state = WIFI_CONNECTION_CONNECTED;
+
+    wifi_ap_record_t ap;
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+      xSemaphoreTake(s_power_mutex, portMAX_DELAY);
+      strlcpy(s_last_ap_ssid, (const char *)ap.ssid, sizeof(s_last_ap_ssid));
+      s_last_ap_channel = ap.primary;
+      xSemaphoreGive(s_power_mutex);
+    }
 
     // Enable WiFi power save mode to reduce power consumption
     esp_err_t ps_err = esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
@@ -235,6 +245,12 @@ esp_err_t wifi_connect_to_ap(const char *ssid, const char *password) {
   strlcpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid));
   strlcpy((char *)wifi_config.sta.password, password,
           sizeof(wifi_config.sta.password));
+
+  // Try the last successful channel first; the driver still searches the others.
+  xSemaphoreTake(s_power_mutex, portMAX_DELAY);
+  if (strcmp(ssid, s_last_ap_ssid) == 0)
+    wifi_config.sta.channel = s_last_ap_channel;
+  xSemaphoreGive(s_power_mutex);
 
   ESP_LOGI(TAG, "Connecting to %s...", ssid);
 

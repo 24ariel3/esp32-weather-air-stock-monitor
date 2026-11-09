@@ -187,18 +187,21 @@ The display stays enabled, and touch remains responsive. The tables distinguish 
 
 | Measure | Implemented behavior and purpose |
 | --- | --- |
-| Idle backlight dimming | After 60 seconds without touch, cap brightness at 20%, or retain a lower user setting. Touch restores the selected brightness; data updates do not reset inactivity. |
+| Idle backlight dimming | After 30 seconds without touch, cap brightness at 20%, or retain a lower user setting. Touch restores the selected brightness; data updates do not reset inactivity. |
 | Minute-aligned dashboard updates | Use `HH:MM` and refresh clock/date and environmental widgets together on minute boundaries, reducing redraws and SPI transfers. Display the first real sensor sample promptly. |
 | Avoid unchanged UI writes | Update label text and backlight duty only when their values change, avoiding redundant work. |
 | Lower idle LVGL activity | Group idle refresh, touch and animation work around one pass per second. Restore 33 ms periods on interaction; GPIO27 interrupts the idle wait immediately. |
 | Remove frequent tick callbacks | Read LVGL time from `esp_timer` instead of a recurring 2 ms timer. Enforce a nonzero task wait to avoid a busy loop. |
 | Dynamic CPU frequency | Scale between 10 and 80 MHz according to power-management requirements. |
-| Automatic light sleep | Use tickless idle and release the display's no-light-sleep lock after inactivity. GPIO27 wakes the ESP32 on touch; interaction holds the lock during the next active interval. |
+| Automatic light sleep | Use tickless idle and release the display's no-light-sleep lock at the same 30-second timeout used for dimming and slow LVGL polling. GPIO27 wakes the ESP32 on touch; interaction holds the lock during the next active interval. |
+| Selectable sensor waits | Rounded-up BSEC waits are enabled with `BSEC_USE_ROUNDED_WAIT=1` so short waits block instead of spinning. The previous timing remains selectable for comparison. See the [BSEC timing guide](components/bsec_bme680/README.md#bsec-timing-comparison). LP sensing and heater settings are unchanged. |
+| Quieter routine logging | Keep normal logs at INFO and move recurring UI/LVGL timing messages to DEBUG. Slow-handler warnings remain enabled; assertions and 10-80 MHz CPU scaling are retained. |
 | Stop unused Wi-Fi | Stop the radio between sessions when no owner needs it. Retain `WIFI_PS_MAX_MODEM` power saving while connected. |
 | Consolidate Wi-Fi sessions | Share clock-aligned windows for stock, weather and time work, rather than letting separate periodic tasks reconnect independently. |
 | Market-aware stock refresh | Use five-minute stock windows during market hours and hourly weather/time windows outside them. See the detailed schedule below. |
 | Shorter stock requests | Remove the two-second pause between quotes and reuse one certificate-verified HTTPS connection when supported. Release that client before weather starts. |
-| Reuse housekeeping and batch saves | Use the existing UI timer for battery monitoring; save changed runtime counters once per minute and on charger transitions, rather than every second. BSEC state is saved hourly. |
+| Faster reconnection | Remember the last successful AP channel in RAM for that SSID. Try it first on reconnection, with normal scanning fallback when the router changes channels. |
+| Reuse housekeeping and batch saves | Use the existing UI timer for battery monitoring; save changed runtime counters once per minute and on charger transitions, rather than every second. BSEC state is saved at clock-hour boundaries after time becomes valid; see the [calibration save schedule](components/bsec_bme680/README.md#calibration-save-schedule). |
 
 One idle LVGL pass per second is **not** the total system wakeup rate. BME680/BSEC remains in LP mode with approximately three-second processing; charger, runtime and network-status housekeeping remains once per second; battery voltage is sampled every ten seconds. Visible settings counters can redraw each second. These retained activities and asynchronous events can still wake the CPU or update the display.
 
@@ -208,7 +211,7 @@ One idle LVGL pass per second is **not** the total system wakeup rate. BME680/BS
 - **Market windows:** With valid time, refresh stocks Monday-Friday on five-minute boundaries from 09:30 through the final 16:00 quote in New York. Market-open status itself excludes 16:00. US EST/EDT is calculated from UTC independently of the display timezone; holidays and early closes are ignored.
 - **Hourly work:** Weather and NTP share hourly `:00` windows, joining stock work when due together. Outside market hours, automatic windows are hourly.
 - **Clock recovery and failures:** Without valid time, use five-minute NTP recovery windows and defer HTTPS. Failed stock work waits for an eligible market window or another manual request; weather/NTP retries join existing windows without creating extra radio wakeups.
-- **Wi-Fi holds:** Startup keeps Wi-Fi available for 60 seconds. Network settings, scans, synchronization and OTA keep it on while needed; leaving the Network tab open prevents the normal radio-off periods.
+- **Wi-Fi holds:** Startup keeps Wi-Fi available for 60 seconds. The Network tab keeps its hold until you leave it, with no inactivity timeout. Switching tabs or unloading Screen2 releases that UI hold; scans, synchronization and OTA keep their independent holds until finished. Leaving Network open intentionally prevents the normal radio-off periods, including while the display is dimmed.
 
 Stock requests share one HTTPS client where the server permits persistence. A failed reused transport receives one fresh-connection retry; HTTP errors such as 429 are not immediately retried. Network work is sequential, and the stock client is destroyed before weather starts to release TLS memory.
 
@@ -216,13 +219,15 @@ Stock requests share one HTTPS client where the server permits persistence. A fa
 
 | Measure | Benefit and validation status |
 | --- | --- |
-| NORMAL mode with electronic KEY presses | GPIO33 and the 2N3904 allow periodic button presses instead of relying on the shield's continuous HOLD load. Keep-alive operation is confirmed; full-charge runtime is pending. |
+| NORMAL mode with electronic KEY presses | GPIO33 and the 2N3904 allow periodic button presses instead of relying on the shield's continuous HOLD load. Keep-alive operation is confirmed, with a completed user-reported 84.5-hour battery run; the saving from this measure alone has not been isolated. |
 | Avoid the HOLD resistor load | The reference shield's resistor is **62 Ω**, marked `620`. At the observed approximately 5 V across it, `P = V² / R` is about **0.40 W**. This is calculated resistor dissipation, not a measured whole-device saving. HOLD continues drawing this load until switched to NORMAL. |
+| Remove shield indicator LEDs | The user has physically removed the V8 indicator LEDs, eliminating their continuous LED load. Their current and isolated runtime benefit have not been measured. |
+| Disable unused shield auxiliary regulator | The user disconnected VIN on the shield's AMS1117 and verified that its auxiliary 3 V rail is unpowered. This modification was made after the 84.5-hour reference run; its current and runtime benefit remain unmeasured. |
 | High-value sensing dividers | The 100 kΩ + 100 kΩ battery divider and 100 kΩ + 33 kΩ charger divider keep sensing current low. Their 100 nF capacitors filter ADC noise; no separate runtime gain has been measured. |
 | Backlight continuity in sleep | RC_FAST and LEDC keep-alive preserve PWM while the CPU sleeps. The [SDK fix](#pwm-and-light-sleep-sdk-fix) prevents the known idle flicker. |
 | Quiet backlight PWM | 25 kHz with 8-bit resolution fixes audible buzzing. The 100% setting is continuously on. This is a confirmed noise fix, not a claimed energy saving. |
 
-Regulator bypass, shield-LED removal and alternative BSEC sampling modes are not part of the implemented power-saving changes.
+The ESP32 DevKit's own 3.3 V regulator remains in use; its replacement/bypass and alternative BSEC sampling modes are not implemented.
 
 ### Battery Shield Keep-Alive
 
@@ -230,11 +235,11 @@ See [Interface PCB Wiring](#interface-pcb-wiring) for the transistor connections
 
 Confirmed charger presence stops pulses and immediately releases KEY, including when the battery is full. Charger disconnection resumes pulses after the existing two-sample debounce. An ADC error resumes pulses conservatively; two fresh connected readings are needed to stop them again.
 
-Electronic keep-alive has been confirmed working on the reference device. Extended endurance and a full-charge runtime comparison are still pending; retain the manual button and HOLD mode for recovery. A firmware stall while HIGH can hold KEY longer than intended.
+Electronic keep-alive has been confirmed working on the reference device, including a completed user-reported 84.5-hour battery run in NORMAL mode. Retain the manual button and HOLD mode for recovery. A firmware stall while HIGH can hold KEY longer than intended.
 
 ### Battery Runtime History
 
-These are cumulative, user-reported full-charge runtime observations with **two Panasonic NCR18650B cells in parallel**, not controlled measurements of individual features. Exact firmware identifiers were not recorded for every run.
+These are cumulative, user-reported runtime observations with **two Panasonic NCR18650B cells in parallel**, not controlled measurements of individual features. Completed runs and builds awaiting endurance tests are distinguished below. Exact firmware identifiers were not recorded for every run.
 
 | Build stage | Relevant features available in that stage | Reported runtime |
 | --- | --- | ---: |
@@ -242,11 +247,16 @@ These are cumulative, user-reported full-charge runtime observations with **two 
 | Initial power-saving builds | Idle dimming, scheduled/aligned Wi-Fi sessions and reduced idle UI activity | Almost **28 hours** |
 | Minute-update and light-sleep build | Adds minute-aligned dashboard updates, frequency scaling and automatic light sleep | Approximately **28 hours** |
 | Market-aware build | Adds market-hours scheduling, roughly one-second idle LVGL activity and shorter stock sessions | Approximately **32.5 hours** |
-| Latest keep-alive build | Adds electronic KEY pulses enabling NORMAL-mode operation; also includes quiet backlight PWM | **Not yet measured** |
+| Keep-alive build | Adds electronic KEY pulses enabling NORMAL-mode operation without the continuous 62-ohm HOLD load; also includes quiet backlight PWM | **84.5 hours** (3 days, 12 hours, 30 minutes); completed run reported 2026-11-08 |
+| Further firmware savings | Shared 30-second dim/idle timeout, blocking BSEC waits, quieter timing logs and AP channel hints; retain `-Og` | OTA-installed `-Og` comparison build: touch confirmed working; full endurance test pending |
 
-The two approximately 28-hour observations are separate reports; they do not establish an isolated gain or lack of gain from light sleep. The observed overall increase from 19 to 32.5 hours is approximately **13.5 hours / 71%**. The increase from 28 to 32.5 hours is approximately **4.5 hours / 16%**. The 32.5-hour reference used **HOLD mode**, so it does not include a measured benefit from avoiding that load.
+The two approximately 28-hour observations are separate reports; they do not establish an isolated gain or lack of gain from light sleep. The completed NORMAL-mode run increased runtime from 32.5 to 84.5 hours: **52 hours / 160%**, or **2.60 times** the previous runtime. Compared with the original 19-hour reference, the overall increase is **65.5 hours / approximately 345%**, or **4.45 times** the runtime. The 32.5-hour reference used **HOLD mode**; these comparisons do not isolate individual software or hardware changes.
 
 For future comparisons, record brightness, touch activity, weekday/market-hour exposure, Wi-Fi conditions, battery condition and shield mode. Measure the entire battery pack's energy when comparing hardware changes: a meter at the shield's 5 V output excludes the shield's own HOLD load and conversion losses. These results are reference observations, not guaranteed runtimes.
+
+The earlier report of more than 48 hours with over 50% indicated belonged to the now-completed 84.5-hour run. Indicated battery percentage remains an estimate and cannot establish remaining runtime. Shield-LED removal is confirmed, but its contribution has not been isolated from the other changes. The later 30-second idle/BSEC-wait/AP-channel changes still await a separate completed endurance test.
+
+The shield auxiliary-regulator VIN disconnection was performed after the 84.5-hour run. A completed endurance result with that hardware modification is still pending.
 
 ## Software Architecture and UI Development
 
@@ -330,6 +340,17 @@ The LCD uses the compensated temperature and humidity. Recheck this fixed offset
 - The [PWM/light-sleep SDK fix](#pwm-and-light-sleep-sdk-fix), which is outside this repository and must be retained when reproducing the current firmware.
 
 ### Build and USB Flash
+
+Normal builds use `CONFIG_COMPILER_OPTIMIZATION_DEBUG=y` (`-Og`). On the reference
+device, an `-O2` build woke the backlight on touch but did not respond to UI taps;
+flashing the same source with matching settings and `-Og` restored touch. Keep
+`-Og` until a hardware-validated fix is available. The root cause and any energy
+benefit from `-O2` have not been established. The task-function wrapper remains
+disabled to match the validated comparison image; assertions stay enabled.
+
+`sdkconfig.defaults` supplies this policy for new configurations. Existing local
+`sdkconfig` files must also select Debug (`-Og`) in Compiler options; changing
+defaults alone does not override an existing selection.
 
 Run from the repository root:
 
@@ -456,7 +477,7 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
 ### Connectivity, Touch and Recovery
 
 - **OTA device unreachable:** Open the Network tab and confirm connection; normal power saving switches Wi-Fi off between sessions. If recovery over Wi-Fi is unavailable, flash known-good firmware over USB.
-- **Touch not responding:** Check the [LCD and Touch Wiring](#lcd-and-touch-wiring), particularly the separate chip-select lines and direct T_DO-to-GPIO19 connection with LCD SDO disconnected.
+- **Touch not responding:** If touch wakes the backlight but UI taps fail after a build change, first verify that Compiler options selects Debug (`-Og`). The reference device recovered after reverting `-O2`. Also check the [LCD and Touch Wiring](#lcd-and-touch-wiring), particularly the separate chip-select lines and direct T_DO-to-GPIO19 connection with LCD SDO disconnected.
 - **Sleep-related regression:** Disabling `CONFIG_PM_ENABLE` allows a recovery build. Keep `CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y` for the level-triggered touch ISR.
 
 ## Hardware Design Files and Tools
