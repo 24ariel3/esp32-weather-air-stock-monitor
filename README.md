@@ -222,7 +222,7 @@ Stock requests share one HTTPS client where the server permits persistence. A fa
 | NORMAL mode with electronic KEY presses | GPIO33 and the 2N3904 allow periodic button presses instead of relying on the shield's continuous HOLD load. Keep-alive operation is confirmed, with a completed user-reported 84.5-hour battery run; the saving from this measure alone has not been isolated. |
 | Avoid the HOLD resistor load | The reference shield's resistor is **62 Ω**, marked `620`. At the observed approximately 5 V across it, `P = V² / R` is about **0.40 W**. This is calculated resistor dissipation, not a measured whole-device saving. HOLD continues drawing this load until switched to NORMAL. |
 | Remove shield indicator LEDs | The user has physically removed the V8 indicator LEDs, eliminating their continuous LED load. Their current and isolated runtime benefit have not been measured. |
-| Disable unused shield auxiliary regulator | The user disconnected VIN on the shield's AMS1117 and verified that its auxiliary 3 V rail is unpowered. This modification was made after the 84.5-hour reference run; its current and runtime benefit remain unmeasured. |
+| Disable unused shield auxiliary regulator | The user disconnected VIN on the shield's AMS1117 and verified that its auxiliary 3 V rail is unpowered. This modification was made after the 84.5-hour reference run; its isolated saving remains unmeasured. |
 | High-value sensing dividers | The 100 kΩ + 100 kΩ battery divider and 100 kΩ + 33 kΩ charger divider keep sensing current low. Their 100 nF capacitors filter ADC noise; no separate runtime gain has been measured. |
 | Backlight continuity in sleep | RC_FAST and LEDC keep-alive preserve PWM while the CPU sleeps. The [SDK fix](#pwm-and-light-sleep-sdk-fix) prevents the known idle flicker. |
 | Quiet backlight PWM | 25 kHz with 8-bit resolution fixes audible buzzing. The 100% setting is continuously on. This is a confirmed noise fix, not a claimed energy saving. |
@@ -239,7 +239,7 @@ Electronic keep-alive has been confirmed working on the reference device, includ
 
 ### Battery Runtime History
 
-These are cumulative, user-reported runtime observations with **two Panasonic NCR18650B cells in parallel**, not controlled measurements of individual features. Completed runs and builds awaiting endurance tests are distinguished below. Exact firmware identifiers were not recorded for every run.
+These are cumulative, user-reported runtime observations with **two Panasonic NCR18650B cells in parallel**, not controlled measurements of individual features. Exact firmware identifiers were not recorded for every run.
 
 | Build stage | Relevant features available in that stage | Reported runtime |
 | --- | --- | ---: |
@@ -248,15 +248,17 @@ These are cumulative, user-reported runtime observations with **two Panasonic NC
 | Minute-update and light-sleep build | Adds minute-aligned dashboard updates, frequency scaling and automatic light sleep | Approximately **28 hours** |
 | Market-aware build | Adds market-hours scheduling, roughly one-second idle LVGL activity and shorter stock sessions | Approximately **32.5 hours** |
 | Keep-alive build | Adds electronic KEY pulses enabling NORMAL-mode operation without the continuous 62-ohm HOLD load; also includes quiet backlight PWM | **84.5 hours** (3 days, 12 hours, 30 minutes); completed run reported 2026-11-08 |
-| Further firmware savings | Shared 30-second dim/idle timeout, blocking BSEC waits, quieter timing logs and AP channel hints; retain `-Og` | OTA-installed `-Og` comparison build: touch confirmed working; full endurance test pending |
+| Latest tested setup | Shared 30-second dim/idle timeout, rounded BSEC waits, quieter timing logs and AP channel hints; retains `-Og` and includes the shield auxiliary-regulator VIN disconnection | **90 hours, 50 minutes** (3 days, 18 hours, 50 minutes); completed run reported 2026-11-12 |
 
 The two approximately 28-hour observations are separate reports; they do not establish an isolated gain or lack of gain from light sleep. The completed NORMAL-mode run increased runtime from 32.5 to 84.5 hours: **52 hours / 160%**, or **2.60 times** the previous runtime. Compared with the original 19-hour reference, the overall increase is **65.5 hours / approximately 345%**, or **4.45 times** the runtime. The 32.5-hour reference used **HOLD mode**; these comparisons do not isolate individual software or hardware changes.
 
+The latest reported run of **90 hours, 50 minutes** is the longest so far: **6 hours, 20 minutes / approximately 7.5%** longer than the 84.5-hour reference, and **5 hours, 10 minutes** short of four full days. Its exact firmware hash was not recorded with the result; individual hardware and software contributions remain unisolated.
+
 For future comparisons, record brightness, touch activity, weekday/market-hour exposure, Wi-Fi conditions, battery condition and shield mode. Measure the entire battery pack's energy when comparing hardware changes: a meter at the shield's 5 V output excludes the shield's own HOLD load and conversion losses. These results are reference observations, not guaranteed runtimes.
 
-The earlier report of more than 48 hours with over 50% indicated belonged to the now-completed 84.5-hour run. Indicated battery percentage remains an estimate and cannot establish remaining runtime. Shield-LED removal is confirmed, but its contribution has not been isolated from the other changes. The later 30-second idle/BSEC-wait/AP-channel changes still await a separate completed endurance test.
+The earlier report of more than 48 hours with over 50% indicated belonged to the now-completed 84.5-hour run. Indicated battery percentage remains an estimate and cannot establish remaining runtime. Shield-LED removal is confirmed, but its contribution has not been isolated from the other changes.
 
-The shield auxiliary-regulator VIN disconnection was performed after the 84.5-hour run. A completed endurance result with that hardware modification is still pending.
+The shield auxiliary-regulator VIN disconnection was performed after the 84.5-hour run and is included in the later combined setup. The 90-hour, 50-minute result does not isolate its saving from the firmware changes.
 
 ## Software Architecture and UI Development
 
