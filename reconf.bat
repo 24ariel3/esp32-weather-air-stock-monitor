@@ -1,3 +1,8 @@
 @echo off
+setlocal
+set "IDF_TOOLS_PATH=S:\Programs\esp\.espressif"
+set "PATH=%IDF_TOOLS_PATH%\python_env\idf5.4_py3.11_env\Scripts;%IDF_TOOLS_PATH%\tools\idf-python\3.11.2;%PATH%"
 call S:\Programs\esp\esp-idf\export.bat
-python %IDF_PATH%\tools\idf.py -C firmware reconfigure
+if errorlevel 1 exit /b %errorlevel%
+"%IDF_TOOLS_PATH%\python_env\idf5.4_py3.11_env\Scripts\python.exe" "%IDF_PATH%\tools\idf.py" -C firmware reconfigure
+exit /b %errorlevel%
