@@ -389,12 +389,12 @@ For subsequent updates, open the device's **Network** tab and confirm it is conn
 
 ```powershell
 idf.py -C firmware build
-.\ota_update.bat DEVICE_IP
+.\tools\ota_update.bat DEVICE_IP
 ```
 
 Replace `DEVICE_IP` with your device's address. The helper defaults to
 `firmware\build\SmartInfo7.bin`; an optional second argument selects another application:
-`ota_update.bat DEVICE_IP "path\to\SmartInfo7.bin"`.
+`tools\ota_update.bat DEVICE_IP "path\to\SmartInfo7.bin"`.
 It uses `SMARTINFO_OTA_TOKEN` when set, otherwise reads the token from local
 `firmware/sdkconfig`, without printing it. It checks readiness, uploads, and verifies that
 the exact build is confirmed in the other slot after reboot. A rollback or failed

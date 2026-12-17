@@ -20,9 +20,9 @@ Run from the repository root in an initialized ESP-IDF 5.4 shell:
 ### Host Regression & Tools
 - `python tools/test_power_efficiency.py` — run host GCC regression checks (requires `gcc` on PATH and `IDF_PATH` or `firmware/build/project_description.json`).
 - `python tools/plot_battery_soc_lut.py` — regenerate `firmware/build/battery_soc_lut.png` from firmware LUT constants.
-- `.\ota_update.bat DEVICE_IP` — upload `firmware/build/SmartInfo7.bin` over LAN OTA using `SMARTINFO_OTA_TOKEN` or `firmware/sdkconfig`.
+- `.\tools\ota_update.bat DEVICE_IP` — upload `firmware/build/SmartInfo7.bin` over LAN OTA using `SMARTINFO_OTA_TOKEN` or `firmware/sdkconfig`.
 
-Local Windows `.bat` helpers (`build_helper.bat`, `flash_helper.bat`, etc.) use machine-specific ESP-IDF/`COM3` paths and are gitignored.
+Local Windows `.bat` helpers (`tools/build_helper.bat`, `tools/flash_helper.bat`, etc.) use machine-specific ESP-IDF/`COM3` paths and are gitignored.
 
 ## Coding Style & Conventions
 - Follow nearby C code: two-space indentation, `snake_case` functions and variables, uppercase macros, and matching `.c`/`.h` module names. Route LVGL updates through the existing UI update path with LVGL synchronization.

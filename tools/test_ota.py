@@ -144,7 +144,7 @@ def check_rollback(device, image):
 def check_batch_helper(device, image_path):
     assert os.name == "nt", "The batch helper requires Windows"
     root = Path(__file__).resolve().parent.parent
-    script = str(root / "ota_update.bat")
+    script = str(root / "tools" / "ota_update.bat")
     for arguments in ([], ["http://invalid/"], [device.host, "missing-firmware.bin"]):
         result = subprocess.run(["cmd.exe", "/d", "/c", script, *arguments], cwd=root)
         assert result.returncode != 0, "Invalid batch arguments were accepted"

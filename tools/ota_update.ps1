@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 if ([string]::IsNullOrWhiteSpace($Device)) {
-  Write-Host 'Usage: ota_update.bat DEVICE_IP [application.bin]'
+  Write-Host 'Usage: tools\ota_update.bat DEVICE_IP [application.bin]'
   Write-Host 'Build first; the default image is firmware\build\SmartInfo7.bin.'
   exit 2
 }

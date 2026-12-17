@@ -72,10 +72,10 @@ venv/
 *.egg-info/
 
 # Local Machine-Specific Helpers & Dev Containers
-/build_helper.bat
-/clean_build.bat
-/flash_helper.bat
-/flash_monitor.bat
+/tools/build_helper.bat
+/tools/clean_build.bat
+/tools/flash_helper.bat
+/tools/flash_monitor.bat
 /.agent/
 /.devcontainer/
 
