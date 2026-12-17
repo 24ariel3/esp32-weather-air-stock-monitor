@@ -1,6 +1,6 @@
 """Hardware OTA checks; requires SMARTINFO_OTA_TOKEN and a device on the LAN.
 
-python tools/test_ota.py DEVICE_IP --image build/SmartInfo7.bin --update
+python tools/test_ota.py DEVICE_IP --image firmware/build/SmartInfo7.bin --update
 Add --timeout-test for a three-minute stalled upload check.
 """
 
@@ -167,7 +167,7 @@ def check_batch_helper(device, image_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host")
-    parser.add_argument("--image", type=Path, default=Path("build/SmartInfo7.bin"))
+    parser.add_argument("--image", type=Path, default=Path("firmware/build/SmartInfo7.bin"))
     parser.add_argument("--update", action="store_true", help="Update both slots with --image")
     parser.add_argument("--timeout-test", action="store_true")
     parser.add_argument("--batch-helper", action="store_true", help="Test the Windows helper; writes firmware and reboots")

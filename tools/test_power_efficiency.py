@@ -1,7 +1,7 @@
 """Host checks of production C code with mocked RTOS/HTTP/LVGL APIs; no hardware.
 
 Run: python tools/test_power_efficiency.py (requires GCC on PATH).
-Generated harnesses and executables live under build/power-efficiency-tests/.
+Generated harnesses and executables live under firmware/build/power-efficiency-tests/.
 """
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +14,8 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / 'build/power-efficiency-tests'
+FIRMWARE_ROOT = ROOT / 'firmware'
+BUILD = FIRMWARE_ROOT / 'build/power-efficiency-tests'
 COMMON = r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -62,7 +63,7 @@ static void xSemaphoreGive(SemaphoreHandle_t sem) {assert(mutex_held); mutex_hel
 '''
 
 def source(path):
-    return (ROOT / path).read_text(encoding='utf-8')
+    return (FIRMWARE_ROOT / path).read_text(encoding='utf-8')
 
 
 def function(text, name):
@@ -459,7 +460,7 @@ def stock_tests():
     types = header[header.index('typedef struct'):header.index('} stock_values_t;') + len('} stock_values_t;')]
     sdk = os.environ.get('IDF_PATH')
     if not sdk:
-        sdk = json.loads((ROOT/'build/project_description.json').read_text())['idf_path']
+        sdk = json.loads((FIRMWARE_ROOT/'build/project_description.json').read_text())['idf_path']
     cjson = Path(sdk)/'components/json/cJSON'
     definitions = re.search(r'#define FINNHUB_URL_TEMPLATE[^\n]*\n[^\n]*',text)[0]
     functions = ''.join(function(text,name) for name in ['get_json_double','stock_build_url','stock_parse_price','stock_fetch_price','stock_monitor_refresh'])
@@ -851,7 +852,7 @@ int main(void) {
 }
 """
     run('bsec_inputs', offset + '\n' + harness,
-        ['-I' + str(ROOT / 'components/bsec_bme680/include')])
+        ['-I' + str(FIRMWARE_ROOT / 'components/bsec_bme680/include')])
 
 
 def battery_keep_alive_tests():

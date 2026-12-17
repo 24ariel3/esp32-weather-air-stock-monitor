@@ -1,0 +1,98 @@
+# Standard Local-Only Drop Zones (Hybrid Policy)
+/_local/
+/cad/downloads/
+/docs/reference/local/
+/media/raw/
+
+# SolidWorks Temp, Lock, Auto-Backup & Raw Archives
+~$*.SLD*
+~$*.sld*
+Backup (*)*
+*.swb
+cad/**/*.zip
+cad/**/*.rar
+
+# KiCad Workspace State, Locks & Auto-Backups
+*.kicad_prl
+*-backups/
+~*.lck
+_autosave-*
+.history/
+fp-info-cache
+*.kicad_sch-bak
+*.kicad_pcb-bak
+
+# EasyEDA Auto-Backups
+*_backup/
+
+# UI Studio (SquareLine / EEZ) Caches, Backups & Working Folders
+**/ui-studio/**/backup/
+**/ui-studio/**/bak2/
+**/ui-studio/**/cache/
+**/ui-studio/**/Screens/
+**/ui-studio/**/Full UI/
+
+# Firmware Build Outputs, Dependencies & Local Secrets
+firmware/build/
+build/
+firmware/managed_components/
+managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/sdkconfig.ci
+sdkconfig
+sdkconfig.old
+sdkconfig.ci
+.espressif/
+.esphome/
+secrets.yaml
+.pio/
+.pioenvs/
+.piolibdeps/
+*.elf
+*.bin
+*.hex
+*.map
+*.o
+*.a
+*.out
+flasher_args.json
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+.cache/
+
+# Python Cache & Virtual Environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Local Machine-Specific Helpers & Dev Containers
+/build_helper.bat
+/clean_build.bat
+/flash_helper.bat
+/flash_monitor.bat
+/.agent/
+/.devcontainer/
+
+# OS, Editor & AI Scratch Artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+*.url
+New folder/
+New Text Document*
+*.bak
+*.bck
+*.tmp
+*.log
+*~
+*.swp
+*.swo
+.vscode/
+.codex-attachments/

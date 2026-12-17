@@ -1,3 +1,3 @@
 @echo off
 call S:\Programs\esp\esp-idf\export.bat
-python %IDF_PATH%\tools\idf.py reconfigure
+python %IDF_PATH%\tools\idf.py -C firmware reconfigure

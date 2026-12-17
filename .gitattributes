@@ -1,0 +1,42 @@
+# Default text handling: normalize to LF
+* text=auto eol=lf
+
+# Windows batch scripts require CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# CAD & 3D Printing (binary)
+*.SLDPRT binary
+*.SLDASM binary
+*.SLDDRW binary
+*.sldprt binary
+*.sldasm binary
+*.slddrw binary
+*.STL binary
+*.stl binary
+*.3MF binary
+*.3mf binary
+*.STEP binary
+*.step binary
+*.STP binary
+*.stp binary
+
+# EasyEDA & Documents (binary)
+*.eprj2 binary
+*.epro2 binary
+*.pdf binary
+*.xlsx binary
+*.psd binary
+
+# Media & Archives (binary)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.mp4 binary
+*.mkv binary
+*.wav binary
+*.zip binary
+*.rar binary
+*.7z binary

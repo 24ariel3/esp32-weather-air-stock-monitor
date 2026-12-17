@@ -5,7 +5,7 @@ import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FIRMWARE = (ROOT / 'components/battery/src/battery.c').read_text(encoding='utf-8')
+FIRMWARE = (ROOT / 'firmware/components/battery/src/battery.c').read_text(encoding='utf-8')
 LUT_MIN_MV, LUT_MAX_MV, LUT_STEP_MV = (
     int(re.search(r'^#define BATT_LUT_' + name + r'_MV\s+(\d+)', FIRMWARE, re.M)[1])
     for name in ('MIN', 'MAX', 'STEP')
@@ -93,7 +93,7 @@ def main() -> None:
     )
     fig.tight_layout(rect=(0, 0.04, 1, 1))
 
-    output_path = ROOT / "build" / "battery_soc_lut.png"
+    output_path = ROOT / "firmware" / "build" / "battery_soc_lut.png"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, bbox_inches="tight")
     print(output_path)

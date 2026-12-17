@@ -9,7 +9,7 @@ Because the BSEC library is proprietary, you must download it from Bosch Sensort
     Go to [Bosch Sensortec BSEC Downloads](https://www.bosch-sensortec.com/software-tools/software/bsec/) and download the package.
 
 2.  **Copy Headers**:
-    Copy the following header files from the BSEC package (usually in `algo/normal_version/inc` or similar) to `components/bsec_bme680/include/`:
+    Copy the following header files from the BSEC package (usually in `algo/normal_version/inc` or similar) to `firmware/components/bsec_bme680/include/`:
     *   `bsec_interface.h`
     *   `bsec_datatypes.h`
 
@@ -18,7 +18,7 @@ Because the BSEC library is proprietary, you must download it from Bosch Sensort
     *   `bme68x_defs.h`
 
 3.  **Copy Library**:
-    Copy the precompiled library for ESP32 (check `algo/normal_version/bin/esp32` or similar) to `components/bsec_bme680/lib/`:
+    Copy the precompiled library for ESP32 (check `algo/normal_version/bin/esp32` or similar) to `firmware/components/bsec_bme680/lib/`:
     *   `libalgobsec.a`
 
 ## Structure

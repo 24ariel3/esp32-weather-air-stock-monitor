@@ -10,7 +10,7 @@ The touch interface combines weather, environmental sensing, stock quotes and de
 
 | Dashboard | Expanded details | Network setup |
 | --- | --- | --- |
-| [<img src="EXTRA/Media/screen_1.jpg" alt="Main dashboard with forecast, environmental readings, stock quotes and status bar" width="220">](EXTRA/Media/screen_1.jpg) | [<img src="EXTRA/Media/screen_1_extendend.jpg" alt="Dashboard with expanded forecast and stock details" width="220">](EXTRA/Media/screen_1_extendend.jpg) | [<img src="EXTRA/Media/screen_2.jpg" alt="Network settings with Wi-Fi selection, password entry and on-screen keyboard" width="220">](EXTRA/Media/screen_2.jpg) |
+| [<img src="media/screen_1.jpg" alt="Main dashboard with forecast, environmental readings, stock quotes and status bar" width="220">](media/screen_1.jpg) | [<img src="media/screen_1_extendend.jpg" alt="Dashboard with expanded forecast and stock details" width="220">](media/screen_1_extendend.jpg) | [<img src="media/screen_2.jpg" alt="Network settings with Wi-Fi selection, password entry and on-screen keyboard" width="220">](media/screen_2.jpg) |
 
 - **Dashboard:** The header shows time, date, Wi-Fi status and battery percentage. Below it are a five-day forecast, an air-quality indicator, temperature, humidity, pressure, gas-related readings and two stock quotes with their price changes. CO2-equivalent and VOC values are estimates provided by BSEC.
 - **Expanded details:** Additional panels show information for a selected forecast day and a selected stock, including previous close, daily high and daily low, while keeping the rest of the dashboard visible.
@@ -63,7 +63,7 @@ The Wi-Fi screen supports scanning, network selection and saved credentials. NTP
 | Power board | 18650 battery shield V8 with TP5602B |
 | Power connections | Shield 5 V output to ESP32 VIN; ESP32 3V3 to LCD/BME680 VCC; shared GND |
 
-Pin definitions are maintained in `components/bsp/include/bsp.h`. The tables below describe the reference wiring, including the disconnected LCD SDO used during touch validation.
+Pin definitions are maintained in `firmware/components/bsp/include/bsp.h`. The tables below describe the reference wiring, including the disconnected LCD SDO used during touch validation.
 
 ### BME680 Wiring
 
@@ -169,7 +169,7 @@ Before the LUT, a rolling median of five successful battery samples rejects isol
 
 Settings retain the latest raw millivolts alongside the filtered energy percentage; the status bar shows that same percentage without a `%` symbol. The raw value can still fluctuate. The [plotting tool](#hardware-design-files-and-tools) reads the firmware table directly and shows its voltage-to-percentage mapping before temporal filtering.
 
-Each successful battery read has a `BATTERY` debug record with monotonic time, raw/median/filtered mV, percentage and confirmed charger state (or `unknown` at startup). Normal builds remain at INFO. To capture these records, set maximum and default log verbosity to Debug in `idf.py menuconfig` for a diagnostic build; runtime tag selection alone cannot restore compiled-out messages. Restore INFO for normal operation and endurance measurements.
+Each successful battery read has a `BATTERY` debug record with monotonic time, raw/median/filtered mV, percentage and confirmed charger state (or `unknown` at startup). Normal builds remain at INFO. To capture these records, set maximum and default log verbosity to Debug in `idf.py -C firmware menuconfig` for a diagnostic build; runtime tag selection alone cannot restore compiled-out messages. Restore INFO for normal operation and endurance measurements.
 
 ### Charger Presence and Runtime Counters
 
@@ -194,14 +194,14 @@ The display stays enabled, and touch remains responsive. The tables distinguish 
 | Remove frequent tick callbacks | Read LVGL time from `esp_timer` instead of a recurring 2 ms timer. Enforce a nonzero task wait to avoid a busy loop. |
 | Dynamic CPU frequency | Scale between 10 and 80 MHz according to power-management requirements. |
 | Automatic light sleep | Use tickless idle and release the display's no-light-sleep lock at the same 30-second timeout used for dimming and slow LVGL polling. GPIO27 wakes the ESP32 on touch; interaction holds the lock during the next active interval. |
-| Selectable sensor waits | Rounded-up BSEC waits are enabled with `BSEC_USE_ROUNDED_WAIT=1` so short waits block instead of spinning. The previous timing remains selectable for comparison. See the [BSEC timing guide](components/bsec_bme680/README.md#bsec-timing-comparison). LP sensing and heater settings are unchanged. |
+| Selectable sensor waits | Rounded-up BSEC waits are enabled with `BSEC_USE_ROUNDED_WAIT=1` so short waits block instead of spinning. The previous timing remains selectable for comparison. See the [BSEC timing guide](firmware/components/bsec_bme680/README.md#bsec-timing-comparison). LP sensing and heater settings are unchanged. |
 | Quieter routine logging | Keep normal logs at INFO and move recurring UI/LVGL timing messages to DEBUG. Slow-handler warnings remain enabled; assertions and 10-80 MHz CPU scaling are retained. |
 | Stop unused Wi-Fi | Stop the radio between sessions when no owner needs it. Retain `WIFI_PS_MAX_MODEM` power saving while connected. |
 | Consolidate Wi-Fi sessions | Share clock-aligned windows for stock, weather and time work, rather than letting separate periodic tasks reconnect independently. |
 | Market-aware stock refresh | Use five-minute stock windows during market hours and hourly weather/time windows outside them. See the detailed schedule below. |
 | Shorter stock requests | Remove the two-second pause between quotes and reuse one certificate-verified HTTPS connection when supported. Release that client before weather starts. |
 | Faster reconnection | Remember the last successful AP channel in RAM for that SSID. Try it first on reconnection, with normal scanning fallback when the router changes channels. |
-| Reuse housekeeping and batch saves | Use the existing UI timer for battery monitoring; save changed runtime counters once per minute and on charger transitions, rather than every second. BSEC state is saved at clock-hour boundaries after time becomes valid; see the [calibration save schedule](components/bsec_bme680/README.md#calibration-save-schedule). |
+| Reuse housekeeping and batch saves | Use the existing UI timer for battery monitoring; save changed runtime counters once per minute and on charger transitions, rather than every second. BSEC state is saved at clock-hour boundaries after time becomes valid; see the [calibration save schedule](firmware/components/bsec_bme680/README.md#calibration-save-schedule). |
 
 One idle LVGL pass per second is **not** the total system wakeup rate. BME680/BSEC remains in LP mode with approximately three-second processing; charger, runtime and network-status housekeeping remains once per second; battery voltage is sampled every ten seconds. Visible settings counters can redraw each second. These retained activities and asynchronous events can still wake the CPU or update the display.
 
@@ -264,11 +264,11 @@ The shield auxiliary-regulator VIN disconnection was performed after the 84.5-ho
 
 The project follows a modular component-based architecture:
 
-- **`main/main.c`**: Application entry point, hardware initialization, and task creation.
-- **`main/ui_updater.c`**: Connects application data to widgets through the existing LVGL update path and synchronization.
-- **`main/network_sync.c`**: Coordinates scheduled and manual network work and Wi-Fi ownership.
-- **`main/ui/`**: SquareLine Studio generated UI code (Screens, Widgets, Styles).
-- **`components/`**:
+- **`firmware/main/main.c`**: Application entry point, hardware initialization, and task creation.
+- **`firmware/main/ui_updater.c`**: Connects application data to widgets through the existing LVGL update path and synchronization.
+- **`firmware/main/network_sync.c`**: Coordinates scheduled and manual network work and Wi-Fi ownership.
+- **`firmware/main/ui/`**: SquareLine Studio generated UI code (Screens, Widgets, Styles).
+- **`firmware/components/`**:
   - `bsec_bme680`: Handles BME680 sensor reading and BSEC algorithm processing.
   - `stock_monitor`: Fetches stock quotes and owns market-hours rules, using `time_manager` for New York time conversion.
   - `weather`: API client for weather data.
@@ -284,13 +284,13 @@ Stock, weather and time synchronization run sequentially in one background task.
 ### Customizing the UI
 
 The UI is designed using **SquareLine Studio**. The project file is located at:
-`SquareLine_GUI/SmartInfo_5/smartInfo5.spj`
+`firmware/ui-studio/SmartInfo_5/smartInfo5.spj`
 
 To modify the UI:
 
 1. Open the `.spj` file in SquareLine Studio.
 2. Make your changes (add screens, widgets, animations).
-3. Export the project to `main/ui/` (ensure the export path is set correctly in Project Settings). Keep generated files as exported; add runtime behavior in `main/ui_updater.c`.
+3. Export the project to `firmware/main/ui/` (ensure the export path is set correctly in Project Settings). Keep generated files as exported; add runtime behavior in `firmware/main/ui_updater.c`.
 
 ## Configuration and Calibration
 
@@ -300,23 +300,23 @@ The project uses **Kconfig** for sensitive or adjustable settings.
 
 1. Run the configuration menu:
    ```bash
-   idf.py menuconfig
+   idf.py -C firmware menuconfig
    ```
 2. Navigate to **Component config -> Stock Monitor Configuration**.
 3. Enter your **Finnhub API Key**.
 4. Save and Exit.
 
-Keep API keys and device-specific settings in local `sdkconfig`; do not commit credentials or generated firmware images. Wi-Fi credentials are entered through the screen and saved in NVS.
+Keep API keys and device-specific settings in local `firmware/sdkconfig`; do not commit credentials or generated firmware images. Wi-Fi credentials are entered through the screen and saved in NVS.
 
 ### OTA Authentication
 
-In `idf.py menuconfig`, open **Device Server** and configure a random 64-character hexadecimal bearer token. Generate one with:
+In `idf.py -C firmware menuconfig`, open **Device Server** and configure a random 64-character hexadecimal bearer token. Generate one with:
 
 ```powershell
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Keep it in local `sdkconfig`; an empty or invalid token disables the server. The upload helper can instead read the matching token from `SMARTINFO_OTA_TOKEN`. Keep the device token consistent across builds. See [OTA Updates on Local Wi-Fi](#ota-updates-on-local-wi-fi) for upload and network-security requirements.
+Keep it in local `firmware/sdkconfig`; an empty or invalid token disables the server. The upload helper can instead read the matching token from `SMARTINFO_OTA_TOKEN`. Keep the device token consistent across builds. See [OTA Updates on Local Wi-Fi](#ota-updates-on-local-wi-fi) for upload and network-security requirements.
 
 ### Environmental Heat Compensation
 
@@ -324,7 +324,7 @@ The BSEC integration supplies a fixed `+1.5` degrees Celsius enclosure heat-sour
 offset. BSEC uses it to reduce compensated temperature and recalculate compensated
 relative humidity; raw sensor readings remain unchanged. This adds to BSEC's own
 sensor-heater compensation, rather than changing the display values directly.
-See [BME680 component calibration](components/bsec_bme680/README.md#enclosure-heat-compensation)
+See [BME680 component calibration](firmware/components/bsec_bme680/README.md#enclosure-heat-compensation)
 for the constant to adjust and reference-measurement guidance.
 
 The offset was reduced from +3.5 to +1.5 degrees Celsius after switching from HOLD
@@ -338,7 +338,7 @@ The LCD uses the compensated temperature and humidity. Recheck this fixed offset
 ### Prerequisites
 
 - An initialized **ESP-IDF v5.4.0** shell and Python 3.x.
-- The BSEC library files described in the [BME680 component guide](components/bsec_bme680/README.md#required-files).
+- The BSEC library files described in the [BME680 component guide](firmware/components/bsec_bme680/README.md#required-files).
 - The [PWM/light-sleep SDK fix](#pwm-and-light-sleep-sdk-fix), which is outside this repository and must be retained when reproducing the current firmware.
 
 ### Build and USB Flash
@@ -350,20 +350,20 @@ flashing the same source with matching settings and `-Og` restored touch. Keep
 benefit from `-O2` have not been established. The task-function wrapper remains
 disabled to match the validated comparison image; assertions stay enabled.
 
-`sdkconfig.defaults` supplies this policy for new configurations. Existing local
-`sdkconfig` files must also select Debug (`-Og`) in Compiler options; changing
+`firmware/sdkconfig.defaults` supplies this policy for new configurations. Existing local
+`firmware/sdkconfig` files must also select Debug (`-Og`) in Compiler options; changing
 defaults alone does not override an existing selection.
 
 Run from the repository root:
 
 ```powershell
-idf.py build
-idf.py -p COMx flash monitor
+idf.py -C firmware build
+idf.py -C firmware -p COMx flash monitor
 ```
 
-Replace `COMx` with the connected board's serial port. Use `idf.py reconfigure` after component or build-file changes. The repository's local batch helpers contain machine-specific paths; an initialized ESP-IDF shell avoids that dependency.
+Replace `COMx` with the connected board's serial port. Use `idf.py -C firmware reconfigure` after component or build-file changes. The repository's local batch helpers contain machine-specific paths; an initialized ESP-IDF shell avoids that dependency.
 
-`partitions.csv` provides two 1,984 KiB OTA application slots in 4 MB flash. NVS and PHY data keep their original addresses. Ordinary application updates preserve NVS credentials, configuration, runtime counters and sensor state; do not use `erase-flash` when preserving them.
+`firmware/partitions.csv` provides two 1,984 KiB OTA application slots in 4 MB flash. NVS and PHY data keep their original addresses. Ordinary application updates preserve NVS credentials, configuration, runtime counters and sensor state; do not use `erase-flash` when preserving them.
 
 ### OTA Updates on Local Wi-Fi
 
@@ -376,7 +376,7 @@ commands are not implemented yet.
 For the first installation:
 
 1. Configure the [OTA bearer token](#ota-authentication) before building.
-2. Run `idf.py build` and `idf.py -p COMx flash` (replace `COMx` with your serial port).
+2. Run `idf.py -C firmware build` and `idf.py -C firmware -p COMx flash` (replace `COMx` with your serial port).
    This installs the bootloader,
    partition table, OTA metadata, and application. Do not use `erase-flash`;
    existing NVS settings and sensor state are preserved.
@@ -388,15 +388,15 @@ For the first installation:
 For subsequent updates, open the device's **Network** tab and confirm it is connected; this keeps Wi-Fi available for the upload. Build the firmware and use the Windows batch helper:
 
 ```powershell
-idf.py build
+idf.py -C firmware build
 .\ota_update.bat DEVICE_IP
 ```
 
 Replace `DEVICE_IP` with your device's address. The helper defaults to
-`build\SmartInfo7.bin`; an optional second argument selects another application:
+`firmware\build\SmartInfo7.bin`; an optional second argument selects another application:
 `ota_update.bat DEVICE_IP "path\to\SmartInfo7.bin"`.
 It uses `SMARTINFO_OTA_TOKEN` when set, otherwise reads the token from local
-`sdkconfig`, without printing it. It checks readiness, uploads, and verifies that
+`firmware/sdkconfig`, without printing it. It checks readiness, uploads, and verifies that
 the exact build is confirmed in the other slot after reboot. A rollback or failed
 verification returns a nonzero exit code. No ESP-IDF shell is needed to upload an
 already-built image; Windows PowerShell and `curl.exe` are required.
@@ -405,9 +405,9 @@ Alternatively, run these PowerShell commands from the repository root
 in an initialized ESP-IDF shell, replacing `<device-ip>`:
 
 ```powershell
-idf.py build
-$env:SMARTINFO_OTA_TOKEN = (Select-String '^CONFIG_DEVICE_SERVER_AUTH_TOKEN="([^"]*)"$' sdkconfig).Matches[0].Groups[1].Value
-curl.exe --noproxy '*' --fail-with-body -H "Authorization: Bearer $env:SMARTINFO_OTA_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@build/SmartInfo7.bin" "http://<device-ip>/ota"
+idf.py -C firmware build
+$env:SMARTINFO_OTA_TOKEN = (Select-String '^CONFIG_DEVICE_SERVER_AUTH_TOKEN="([^"]*)"$' firmware/sdkconfig).Matches[0].Groups[1].Value
+curl.exe --noproxy '*' --fail-with-body -H "Authorization: Bearer $env:SMARTINFO_OTA_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@firmware/build/SmartInfo7.bin" "http://<device-ip>/ota"
 ```
 
 Send only the application `.bin`, as raw bytes, not a multipart upload, bootloader,
@@ -445,16 +445,16 @@ Run after an ESP-IDF build, or with `IDF_PATH` set, and host GCC on PATH:
 python tools/test_power_efficiency.py
 ```
 
-The script compiles current production C functions with mocked RTOS, LVGL and HTTP APIs. Checks cover US DST, scheduling/retries, idle wake timing, backlight duty, HTTP cleanup, quote parsing, dashboard formatting, BSEC inputs and shield KEY timing/charger transitions. Generated harnesses stay in `build/power-efficiency-tests/`.
+The script compiles current production C functions with mocked RTOS, LVGL and HTTP APIs. Checks cover US DST, scheduling/retries, idle wake timing, backlight duty, HTTP cleanup, quote parsing, dashboard formatting, BSEC inputs and shield KEY timing/charger transitions. Generated harnesses stay in `firmware/build/power-efficiency-tests/`.
 
-Host checks do not establish physical touch latency, actual sleep entry, server connection reuse, shield button recognition or battery runtime. Firmware changes also require `idf.py build` and device checks for the affected behavior.
+Host checks do not establish physical touch latency, actual sleep entry, server connection reuse, shield button recognition or battery runtime. Firmware changes also require `idf.py -C firmware build` and device checks for the affected behavior.
 
 ### OTA Regression Checks
 
 Hardware regression checks (the `--update` option writes both slots and reboots):
 
 ```powershell
-python tools/test_ota.py <device-ip> --image build/SmartInfo7.bin --update
+python tools/test_ota.py <device-ip> --image firmware/build/SmartInfo7.bin --update
 ```
 
 Add `--timeout-test` to test the three-minute stalled-upload deadline. The script
@@ -462,7 +462,7 @@ uses only the Python standard library and reads `SMARTINFO_OTA_TOKEN` from the
 environment. It also tests invalid images, wrong project/chip, authentication,
 concurrent requests, and interrupted transfers.
 Add `--batch-helper` on Windows to test the batch helper's argument/token checks
-and perform an upload with reboot verification using the token in local `sdkconfig`.
+and perform an upload with reboot verification using the token in local `firmware/sdkconfig`.
 
 ### PWM and Light-Sleep SDK Fix
 
@@ -484,10 +484,10 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
 
 ## Hardware Design Files and Tools
 
-- `EXTRA/CAD/v1/`, `v2/` and `v3/`: SolidWorks enclosure assemblies and parts, with STL exports for available printable components.
-- `EXTRA/Docs/`: Board pinouts, battery-shield and sensor/display schematics, datasheets and a wiring spreadsheet.
-- `EXTRA/PCB/smartinfo_pcb.eprj2`: Interface PCB design project.
-- `EXTRA/Media/`: Dashboard and expanded-screen reference photos.
+- `cad/`: Active v3 SolidWorks enclosure assembly (`smartinfo3_assm.SLDASM`) and parts, with printable STLs in `cad/exports/` and earlier iterations in `cad/v1/` and `cad/v2/`.
+- `docs/reference/`: Board pinouts, battery-shield and sensor/display schematics and datasheets (local vendor BSEC SDK archives belong in gitignored `docs/reference/local/`).
+- `hardware/easyeda/smartinfo_pcb.eprj2` and `hardware/pinout.xlsx`: Interface PCB design project and wiring spreadsheet.
+- `media/`: Dashboard and expanded-screen reference photos.
 - `tools/plot_battery_soc_lut.py`: Plot the programmed voltage-to-charge estimate. Requires Python and Matplotlib; run from the repository root:
 
   ```powershell
@@ -495,6 +495,6 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
   python tools/plot_battery_soc_lut.py
   ```
 
-  The image is written to `build/battery_soc_lut.png`. The script reads the LUT and range constants from the firmware source. This plots the programmed usable-energy estimate, not a measured device discharge test.
+  The image is written to `firmware/build/battery_soc_lut.png`. The script reads the LUT and range constants from the firmware source. This plots the programmed usable-energy estimate, not a measured device discharge test.
 
 See [Testing and Troubleshooting](#testing-and-troubleshooting) for regression checks. Temporary SolidWorks lock files (`~$*`) and CAD/PCB editor backups are local artifacts and should not be committed.
