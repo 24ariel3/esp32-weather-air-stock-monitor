@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 
 if ([string]::IsNullOrWhiteSpace($Device)) {
   Write-Host 'Usage: tools\ota_update.bat DEVICE_IP [application.bin]'
-  Write-Host 'Build first; the default image is firmware\build\SmartInfo7.bin.'
+  Write-Host 'Build first; the default image is firmware\build\weather-air-stock-monitor.bin.'
   exit 2
 }
 
@@ -19,7 +19,7 @@ try {
   }
   $root = Split-Path -Parent $PSScriptRoot
   if ([string]::IsNullOrWhiteSpace($Firmware)) {
-    $Firmware = Join-Path $root 'firmware\build\SmartInfo7.bin'
+    $Firmware = Join-Path $root 'firmware\build\weather-air-stock-monitor.bin'
   }
   $imagePath = (Resolve-Path -LiteralPath $Firmware).ProviderPath
   $image = [IO.File]::ReadAllBytes($imagePath)
@@ -29,14 +29,14 @@ try {
   }
   $expectedHash = [BitConverter]::ToString($image, 176, 32).Replace('-', '').ToLowerInvariant()
   $project = [Text.Encoding]::ASCII.GetString($image, 80, 32).TrimEnd([char]0)
-  $token = $env:SMARTINFO_OTA_TOKEN
+  $token = $env:WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN
   if ([string]::IsNullOrWhiteSpace($token)) {
     $config = Get-Content -LiteralPath (Join-Path $root 'firmware\sdkconfig') -Raw
     $match = [regex]::Match($config, '(?m)^CONFIG_DEVICE_SERVER_AUTH_TOKEN="([^"]*)"\r?$')
     $token = $match.Groups[1].Value
   }
   if ($token -cnotmatch '^[0-9a-fA-F]{64}$') {
-    throw 'Configure a 64-character hexadecimal OTA token in firmware/sdkconfig or SMARTINFO_OTA_TOKEN.'
+    throw 'Configure a 64-character hexadecimal OTA token in firmware/sdkconfig or WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN.'
   }
   $curl = (Get-Command curl.exe -CommandType Application | Select-Object -First 1).Source
   $base = 'http://' + $Device

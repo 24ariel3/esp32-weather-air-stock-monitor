@@ -1,6 +1,6 @@
-"""Hardware OTA checks; requires SMARTINFO_OTA_TOKEN and a device on the LAN.
+"""Hardware OTA checks; requires WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN and a device on the LAN.
 
-python tools/test_ota.py DEVICE_IP --image firmware/build/SmartInfo7.bin --update
+python tools/test_ota.py DEVICE_IP --image firmware/build/weather-air-stock-monitor.bin --update
 Add --timeout-test for a three-minute stalled upload check.
 """
 
@@ -148,13 +148,13 @@ def check_batch_helper(device, image_path):
     for arguments in ([], ["http://invalid/"], [device.host, "missing-firmware.bin"]):
         result = subprocess.run(["cmd.exe", "/d", "/c", script, *arguments], cwd=root)
         assert result.returncode != 0, "Invalid batch arguments were accepted"
-    bad_env = dict(os.environ, SMARTINFO_OTA_TOKEN="invalid")
+    bad_env = dict(os.environ, WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN="invalid")
     result = subprocess.run(["cmd.exe", "/d", "/c", script, device.host],
                             cwd=root, env=bad_env)
     assert result.returncode != 0, "Malformed token was accepted"
     before = device.settled()
     fallback_env = dict(os.environ)
-    fallback_env.pop("SMARTINFO_OTA_TOKEN", None)
+    fallback_env.pop("WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN", None)
     result = subprocess.run(["cmd.exe", "/d", "/c", script, device.host, str(image_path.resolve())],
                             cwd=root, env=fallback_env)
     assert result.returncode == 0, "Batch helper failed to upload and confirm the firmware"
@@ -167,15 +167,15 @@ def check_batch_helper(device, image_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host")
-    parser.add_argument("--image", type=Path, default=Path("firmware/build/SmartInfo7.bin"))
+    parser.add_argument("--image", type=Path, default=Path("firmware/build/weather-air-stock-monitor.bin"))
     parser.add_argument("--update", action="store_true", help="Update both slots with --image")
     parser.add_argument("--timeout-test", action="store_true")
     parser.add_argument("--batch-helper", action="store_true", help="Test the Windows helper; writes firmware and reboots")
     parser.add_argument("--rollback-image", type=Path, help="Test-only image that fails boot health checks")
     args = parser.parse_args()
-    token = os.environ.get("SMARTINFO_OTA_TOKEN", "")
+    token = os.environ.get("WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN", "")
     if len(token) != 64:
-        parser.error("Set SMARTINFO_OTA_TOKEN to the configured bearer token")
+        parser.error("Set WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN to the configured bearer token")
     device = Device(args.host, token)
     image = args.image.read_bytes()
     assert changed_image(image) == image, "Test image checksum parser disagrees with built firmware"

@@ -1,8 +1,8 @@
-# SmartInfo - IoT Smart Dashboard
+# ESP32 Weather, Air & Stock Monitor (`esp32-weather-air-stock-monitor`)
 
 ## Overview
 
-**SmartInfo** is an ESP32 touch dashboard combining environmental sensing, stock quotes, weather forecasts and device settings. It uses **LVGL 9.1.0**, **ESP-IDF v5.4.0** and **SquareLine Studio**, with an always-on display and battery-aware operation.
+**Weather, Air & Stock Monitor** (`esp32-weather-air-stock-monitor`) is an ESP32 touch dashboard combining indoor environmental sensing, stock quotes, five-day weather forecasts and device settings. It uses **LVGL 9.1.0**, **ESP-IDF v5.4.0** and **SquareLine Studio**, with an always-on display and battery-aware operation.
 
 ## UI Screenshots
 
@@ -32,7 +32,7 @@ The touch interface combines weather, environmental sensing, stock quotes and de
 
 ### Dashboard and Touch Controls
 
-The dashboard shows time as `HH:MM`, date as `DD/MM/YY`, Wi-Fi status and battery percentage. Network, Stocks, Weather and Settings tabs provide configuration through touch controls and an on-screen keyboard. Brightness is adjustable; the [power policy](#battery-power-efficiency) controls idle dimming.
+The dashboard shows time, Wi-Fi status and battery percentage. Network, Stocks, Weather and Settings tabs provide configuration through touch controls and an on-screen keyboard. Brightness is adjustable; the [power policy](#battery-power-efficiency) controls idle dimming.
 
 ### Environmental Readings
 
@@ -109,7 +109,7 @@ J1 connects to the V8 shield on the left; J2 connects to the ESP32 on the right.
 
 ```text
 +--------------------------------------------------------------------+
-|                      SMARTINFO INTERFACE PCB                       |
+|              WEATHER-AIR-STOCK-MONITOR INTERFACE PCB               |
 |                                                                    |
 | J1: TO V8 SHIELD                              J2: TO ESP32         |
 |                                                                    |
@@ -284,7 +284,7 @@ Stock, weather and time synchronization run sequentially in one background task.
 ### Customizing the UI
 
 The UI is designed using **SquareLine Studio**. The project file is located at:
-`firmware/ui-studio/SmartInfo_5/smartInfo5.spj`
+`firmware/ui-studio/weather-air-stock-monitor/weather-air-stock-monitor.spj`
 
 To modify the UI:
 
@@ -316,7 +316,7 @@ In `idf.py -C firmware menuconfig`, open **Device Server** and configure a rando
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Keep it in local `firmware/sdkconfig`; an empty or invalid token disables the server. The upload helper can instead read the matching token from `SMARTINFO_OTA_TOKEN`. Keep the device token consistent across builds. See [OTA Updates on Local Wi-Fi](#ota-updates-on-local-wi-fi) for upload and network-security requirements.
+Keep it in local `firmware/sdkconfig`; an empty or invalid token disables the server. The upload helper can instead read the matching token from `WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN`. Keep the device token consistent across builds. See [OTA Updates on Local Wi-Fi](#ota-updates-on-local-wi-fi) for upload and network-security requirements.
 
 ### Environmental Heat Compensation
 
@@ -393,9 +393,9 @@ idf.py -C firmware build
 ```
 
 Replace `DEVICE_IP` with your device's address. The helper defaults to
-`firmware\build\SmartInfo7.bin`; an optional second argument selects another application:
-`tools\ota_update.bat DEVICE_IP "path\to\SmartInfo7.bin"`.
-It uses `SMARTINFO_OTA_TOKEN` when set, otherwise reads the token from local
+`firmware\build\weather-air-stock-monitor.bin`; an optional second argument selects another application:
+`tools\ota_update.bat DEVICE_IP "path\to\weather-air-stock-monitor.bin"`.
+It uses `WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN` when set, otherwise reads the token from local
 `firmware/sdkconfig`, without printing it. It checks readiness, uploads, and verifies that
 the exact build is confirmed in the other slot after reboot. A rollback or failed
 verification returns a nonzero exit code. No ESP-IDF shell is needed to upload an
@@ -406,8 +406,8 @@ in an initialized ESP-IDF shell, replacing `<device-ip>`:
 
 ```powershell
 idf.py -C firmware build
-$env:SMARTINFO_OTA_TOKEN = (Select-String '^CONFIG_DEVICE_SERVER_AUTH_TOKEN="([^"]*)"$' firmware/sdkconfig).Matches[0].Groups[1].Value
-curl.exe --noproxy '*' --fail-with-body -H "Authorization: Bearer $env:SMARTINFO_OTA_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@firmware/build/SmartInfo7.bin" "http://<device-ip>/ota"
+$env:WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN = (Select-String '^CONFIG_DEVICE_SERVER_AUTH_TOKEN="([^"]*)"$' firmware/sdkconfig).Matches[0].Groups[1].Value
+curl.exe --noproxy '*' --fail-with-body -H "Authorization: Bearer $env:WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@firmware/build/weather-air-stock-monitor.bin" "http://<device-ip>/ota"
 ```
 
 Send only the application `.bin`, as raw bytes, not a multipart upload, bootloader,
@@ -418,7 +418,7 @@ also contain the token and should be kept private.
 After acceptance the device restarts, reconnects, and checks startup health:
 
 ```powershell
-curl.exe --noproxy '*' --fail-with-body -H "Authorization: Bearer $env:SMARTINFO_OTA_TOKEN" "http://<device-ip>/status"
+curl.exe --noproxy '*' --fail-with-body -H "Authorization: Bearer $env:WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN" "http://<device-ip>/status"
 ```
 
 Status includes `version`, `build_hash`, `slot`, `pending_verify`, `ota_phase`,
@@ -454,11 +454,11 @@ Host checks do not establish physical touch latency, actual sleep entry, server 
 Hardware regression checks (the `--update` option writes both slots and reboots):
 
 ```powershell
-python tools/test_ota.py <device-ip> --image firmware/build/SmartInfo7.bin --update
+python tools/test_ota.py <device-ip> --image firmware/build/weather-air-stock-monitor.bin --update
 ```
 
 Add `--timeout-test` to test the three-minute stalled-upload deadline. The script
-uses only the Python standard library and reads `SMARTINFO_OTA_TOKEN` from the
+uses only the Python standard library and reads `WEATHER_AIR_STOCK_MONITOR_OTA_TOKEN` from the
 environment. It also tests invalid images, wrong project/chip, authentication,
 concurrent requests, and interrupted transfers.
 Add `--batch-helper` on Windows to test the batch helper's argument/token checks
@@ -484,9 +484,9 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
 
 ## Hardware Design Files and Tools
 
-- `cad/`: Active v3 SolidWorks enclosure assembly (`smartinfo3_assm.SLDASM`) and parts, with printable STLs in `cad/exports/` and earlier iterations in `cad/v1/` and `cad/v2/`.
+- `cad/`: Active v3 SolidWorks enclosure assembly (`smartinfo_v3_assm.SLDASM`) and parts, with printable STLs in `cad/exports/` and earlier iterations in `cad/v1/` and `cad/v2/`.
 - `docs/reference/`: Board pinouts, battery-shield and sensor/display schematics and datasheets (local vendor BSEC SDK archives belong in gitignored `docs/reference/local/`).
-- `hardware/easyeda/smartinfo_pcb.eprj2` and `hardware/pinout.xlsx`: Interface PCB design project and wiring spreadsheet.
+- `hardware/easyeda/weather-air-stock-monitor_pcb.eprj2` and `hardware/pinout.xlsx`: Interface PCB design project and wiring spreadsheet.
 - `media/`: Dashboard and expanded-screen reference photos.
 - `tools/plot_battery_soc_lut.py`: Plot the programmed voltage-to-charge estimate. Requires Python and Matplotlib; run from the repository root:
 

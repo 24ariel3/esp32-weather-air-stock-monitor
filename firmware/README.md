@@ -1,6 +1,6 @@
-# SmartInfo7 Firmware
+# Weather-Air-Stock-Monitor Firmware
 
-ESP-IDF v5.4.0 firmware for the **SmartInfo** ESP32 touch dashboard (`LVGL 9.1.0` + `SquareLine Studio` + `Bosch BSEC` / `BME680`).
+ESP-IDF v5.4.0 firmware for the **ESP32 Weather, Air & Stock Monitor** (`esp32-weather-air-stock-monitor`, `LVGL 9.1.0` + `SquareLine Studio` + `Bosch BSEC` / `BME680`).
 
 - **Project Overview & Wiring:** [`../README.md`](../README.md)
 - **PCB & Pinout:** [`../hardware/`](../hardware/)
@@ -20,4 +20,4 @@ idf.py -C firmware -p COMx flash monitor
 ## Notes
 - Keep local API keys (Finnhub) and the OTA bearer token inside `firmware/sdkconfig` (gitignored); commit shared defaults in `firmware/sdkconfig.defaults`.
 - Place proprietary `libalgobsec.a` in `firmware/components/bsec_bme680/lib/` (gitignored; vendor SDK archives belong in `docs/reference/local/bsec/`).
-- Edit the GUI design in `firmware/ui-studio/SmartInfo_5/smartInfo5.spj` and export UI files to `firmware/main/ui/`.
+- Edit the GUI design in `firmware/ui-studio/weather-air-stock-monitor/weather-air-stock-monitor.spj` and export UI files to `firmware/main/ui/`.
