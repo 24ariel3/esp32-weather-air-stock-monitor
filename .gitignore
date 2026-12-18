@@ -77,6 +77,7 @@ venv/
 /tools/flash_helper.bat
 /tools/flash_monitor.bat
 /.agent/
+/AGENTS.md
 /.devcontainer/
 
 # OS, Editor & AI Scratch Artifacts
