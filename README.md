@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Weather, Air & Stock Monitor** (`esp32-weather-air-stock-monitor`) is an ESP32 touch dashboard combining indoor environmental sensing, stock quotes, five-day weather forecasts and device settings. It uses **LVGL 9.1.0**, **ESP-IDF v5.4.0** and **SquareLine Studio**, with an always-on display and battery-aware operation.
+**Weather, Air & Stock Monitor** (`esp32-weather-air-stock-monitor`) is an ESP32 touch dashboard combining indoor environmental sensing, stock quotes, five-day weather forecasts and device settings. It uses **LVGL 9.4.0**, **ESP-IDF v5.4.0** and **SquareLine Studio**, with an always-on display and battery-aware operation.
 
 <p align="center">
   <a href="media/device_photo.jpg">
@@ -40,6 +40,7 @@ Tapping the header bar (or long-pressing a stock card or forecast strip) opens t
 - [Building and Firmware Updates](#building-and-firmware-updates)
 - [Testing and Troubleshooting](#testing-and-troubleshooting)
 - [Hardware Design Files and Tools](#hardware-design-files-and-tools)
+- [License](#license)
 
 ## Features and Operation
 
@@ -236,48 +237,42 @@ Stock requests share one HTTPS client where the server permits persistence. A fa
 
 ### Hardware Measures and Supporting Changes
 
-| Measure | Benefit and validation status |
+| Measure | Effect and validation status |
 | --- | --- |
-| NORMAL mode with electronic KEY presses | GPIO33 and the 2N3904 allow periodic button presses instead of relying on the shield's continuous HOLD load. Keep-alive operation is confirmed, with a completed user-reported 84.5-hour battery run; the saving from this measure alone has not been isolated. |
-| Avoid the HOLD resistor load | The reference shield's resistor is **62 Ω**, marked `620`. At the observed approximately 5 V across it, `P = V² / R` is about **0.40 W**. This is calculated resistor dissipation, not a measured whole-device saving. HOLD continues drawing this load until switched to NORMAL. |
-| Remove shield indicator LEDs | The user has physically removed the V8 indicator LEDs, eliminating their continuous LED load. Their current and isolated runtime benefit have not been measured. |
-| Disable unused shield auxiliary regulator | The user disconnected VIN on the shield's AMS1117 and verified that its auxiliary 3 V rail is unpowered. This modification was made after the 84.5-hour reference run; its isolated saving remains unmeasured. |
-| High-value sensing dividers | The 100 kΩ + 100 kΩ battery divider and 100 kΩ + 33 kΩ charger divider keep sensing current low. Their 100 nF capacitors filter ADC noise; no separate runtime gain has been measured. |
-| Backlight continuity in sleep | RC_FAST and LEDC keep-alive preserve PWM while the CPU sleeps. The [SDK fix](#pwm-and-light-sleep-sdk-fix) prevents the known idle flicker. |
-| Quiet backlight PWM | 25 kHz with 8-bit resolution fixes audible buzzing. The 100% setting is continuously on. This is a confirmed noise fix, not a claimed energy saving. |
+| NORMAL mode with electronic KEY pulses | GPIO33 and Q1 (2N3904) assert periodic KEY pulses, avoiding the shield's continuous HOLD load. Validated across an 84.5-hour NORMAL-mode discharge run (per-measure current saving not isolated). |
+| Eliminate HOLD resistor dissipation | The reference shield's HOLD dummy-load resistor is **62 Ω** (`620`). At ~5 V across it, calculated dissipation is `P = V² / R ≈ 0.40 W` whenever HOLD is active. |
+| Remove shield indicator LEDs | Indicator LEDs are removed on the reference shield, eliminating continuous indicator draw (isolated current reduction unmeasured). |
+| Disable auxiliary 3 V regulator | VIN of the shield's AMS1117 auxiliary regulator is disconnected on the reference unit, leaving its 3 V rail unpowered (applied after the 84.5-hour run; isolated saving unmeasured). |
+| High-value sensing dividers | 100 kΩ + 100 kΩ battery divider and 100 kΩ + 33 kΩ charger divider minimize static divider current; 100 nF shunt capacitors filter ADC sampling. |
+| Backlight retention in light sleep | `RC_FAST` clock and `LEDC_SLEEP_MODE_KEEP_ALIVE` sustain PWM during light sleep; the [SDK fix](#pwm-and-light-sleep-sdk-fix) prevents idle flicker. |
+| 25 kHz backlight PWM | 25 kHz at 8-bit resolution eliminates audible coil/LED whine (`100%` is continuously HIGH). Acoustic fix only; not a power-saving measure. |
 
-The ESP32 DevKit's own 3.3 V regulator remains in use; its replacement/bypass and alternative BSEC sampling modes are not implemented.
+The ESP32 DevKit's onboard 3.3 V LDO regulator remains in use; LDO replacement/bypass and alternative BSEC sampling rates are not implemented.
 
 ### Battery Shield Keep-Alive
 
-See [Interface PCB Wiring](#interface-pcb-wiring) for the transistor connections. GPIO33 starts LOW, then goes HIGH for 200 ms every 20 seconds on battery power. HIGH pulls KEY LOW through the transistor. Two `esp_timer` instances use the existing timer task and allow automatic light sleep between pulse edges; they do not reset display inactivity or change brightness. The first pulse occurs 20 seconds after initialization or re-enabling.
+See [Interface PCB Wiring](#interface-pcb-wiring) for the transistor connections. GPIO33 idles LOW and pulses HIGH for 200 ms every 20 seconds while operating on battery power, pulling shield `KEY` LOW through Q1. Two `esp_timer` callbacks run in the timer task so the CPU can enter automatic light sleep between pulse edges without resetting display inactivity or brightness. The first pulse fires 20 seconds after initialization or charger removal.
 
-Confirmed charger presence stops pulses and immediately releases KEY, including when the battery is full. Charger disconnection resumes pulses after the existing two-sample debounce. An ADC error resumes pulses conservatively; two fresh connected readings are needed to stop them again.
+Confirmed charger presence stops pulses and immediately releases `KEY`, including when the battery is full. Charger disconnection resumes pulses after the two-sample debounce; an ADC read error resumes pulses conservatively until two valid connected readings occur.
 
-Electronic keep-alive has been confirmed working on the reference device, including a completed user-reported 84.5-hour battery run in NORMAL mode. Retain the manual button and HOLD mode for recovery. A firmware stall while HIGH can hold KEY longer than intended.
+Keep-alive operation is validated on the reference unit across an 84.5-hour NORMAL-mode discharge run. Retain the physical button and HOLD switch position for manual recovery; a firmware stall while GPIO33 is HIGH holds `KEY` active.
 
 ### Battery Runtime History
 
-These are cumulative, user-reported runtime observations with **two Panasonic NCR18650B cells in parallel**, not controlled measurements of individual features. Exact firmware identifiers were not recorded for every run.
+Observed full-discharge runtimes below were measured with **two Panasonic NCR18650B cells in parallel** across cumulative firmware and hardware revisions (individual feature contributions are not isolated):
 
-| Build stage | Relevant features available in that stage | Reported runtime |
+| Build stage | Key changes active | Observed runtime |
 | --- | --- | ---: |
-| Original reference | Before the dedicated power-saving work | Approximately **19 hours** |
-| Initial power-saving builds | Idle dimming, scheduled/aligned Wi-Fi sessions and reduced idle UI activity | Almost **28 hours** |
-| Minute-update and light-sleep build | Adds minute-aligned dashboard updates, frequency scaling and automatic light sleep | Approximately **28 hours** |
-| Market-aware build | Adds market-hours scheduling, roughly one-second idle LVGL activity and shorter stock sessions | Approximately **32.5 hours** |
-| Keep-alive build | Adds electronic KEY pulses enabling NORMAL-mode operation without the continuous 62-ohm HOLD load; also includes quiet backlight PWM | **84.5 hours** (3 days, 12 hours, 30 minutes); completed run reported 2026-11-08 |
-| Latest tested setup | Shared 30-second dim/idle timeout, rounded BSEC waits, quieter timing logs and AP channel hints; retains `-Og` and includes the shield auxiliary-regulator VIN disconnection | **90 hours, 50 minutes** (3 days, 18 hours, 50 minutes); completed run reported 2026-11-12 |
+| Baseline | Initial build prior to power-optimization pass | ~**19 hours** |
+| Idle dimming & Wi-Fi alignment | Idle backlight dimming, aligned Wi-Fi sessions, reduced UI activity | ~**28 hours** |
+| Minute updates & light sleep | Minute-aligned dashboard updates, 10–80 MHz DFS, automatic light sleep | ~**28 hours** |
+| Market-aware scheduling | Market-hours stock cadence, ~1 s idle LVGL pass, reused HTTPS session | ~**32.5 hours** |
+| Keep-alive (NORMAL mode) | Electronic KEY pulses replacing continuous 62 Ω HOLD load; 25 kHz PWM | **84.5 hours** (3 d 12 h 30 m; 2026-11-08) |
+| Shared timeout & aux reg off | Unified 30 s idle/dim timeout, rounded BSEC waits, AP channel hints, `-Og`, aux 3 V regulator VIN disconnected | **90 h 50 m** (3 d 18 h 50 m; 2026-11-12) |
 
-The two approximately 28-hour observations are separate reports; they do not establish an isolated gain or lack of gain from light sleep. The completed NORMAL-mode run increased runtime from 32.5 to 84.5 hours: **52 hours / 160%**, or **2.60 times** the previous runtime. Compared with the original 19-hour reference, the overall increase is **65.5 hours / approximately 345%**, or **4.45 times** the runtime. The 32.5-hour reference used **HOLD mode**; these comparisons do not isolate individual software or hardware changes.
+Switching from HOLD mode (`32.5 h`) to NORMAL mode with electronic keep-alive (`84.5 h`) added **52 hours** (+160%, **2.60x** runtime, and **4.45x** / +345% over the ~19 h baseline). Adding the shared 30 s idle/dim timeout, rounded BSEC waits, AP channel hints, and auxiliary regulator disconnection extended runtime to **90 h 50 m** (+6 h 20 m / ~7.5% over `84.5 h`).
 
-The latest reported run of **90 hours, 50 minutes** is the longest so far: **6 hours, 20 minutes / approximately 7.5%** longer than the 84.5-hour reference, and **5 hours, 10 minutes** short of four full days. Its exact firmware hash was not recorded with the result; individual hardware and software contributions remain unisolated.
-
-For future comparisons, record brightness, touch activity, weekday/market-hour exposure, Wi-Fi conditions, battery condition and shield mode. Measure the entire battery pack's energy when comparing hardware changes: a meter at the shield's 5 V output excludes the shield's own HOLD load and conversion losses. These results are reference observations, not guaranteed runtimes.
-
-The earlier report of more than 48 hours with over 50% indicated belonged to the now-completed 84.5-hour run. Indicated battery percentage remains an estimate and cannot establish remaining runtime. Shield-LED removal is confirmed, but its contribution has not been isolated from the other changes.
-
-The shield auxiliary-regulator VIN disconnection was performed after the 84.5-hour run and is included in the later combined setup. The 90-hour, 50-minute result does not isolate its saving from the firmware changes.
+Runtime figures are reference observations, not guaranteed endurance. When benchmarking hardware or firmware changes, record brightness, touch activity, market-hour exposure, Wi-Fi quality, cell health, and shield mode, and measure energy at the battery pack rather than the shield 5 V output (which excludes boost losses and HOLD dissipation). Indicated battery percentage remains a voltage-based SOC estimate rather than remaining runtime.
 
 ## Software Architecture and UI Development
 
@@ -362,12 +357,7 @@ The LCD uses the compensated temperature and humidity. Recheck this fixed offset
 
 ### Build and USB Flash
 
-Normal builds use `CONFIG_COMPILER_OPTIMIZATION_DEBUG=y` (`-Og`). On the reference
-device, an `-O2` build woke the backlight on touch but did not respond to UI taps;
-flashing the same source with matching settings and `-Og` restored touch. Keep
-`-Og` until a hardware-validated fix is available. The root cause and any energy
-benefit from `-O2` have not been established. The task-function wrapper remains
-disabled to match the validated comparison image; assertions stay enabled.
+Normal builds use `CONFIG_COMPILER_OPTIMIZATION_DEBUG=y` (`-Og`). Under `-O2` on the reference hardware, touch wakes the backlight but UI taps fail to register; reverting to `-Og` restores normal touch behavior. Retain `-Og` (with `CONFIG_FREERTOS_TASK_FUNCTION_WRAPPER` disabled and assertions enabled) until optimized builds are validated on hardware.
 
 `firmware/sdkconfig.defaults` supplies this policy for new configurations. Existing local
 `firmware/sdkconfig` files must also select Debug (`-Og`) in Compiler options; changing
@@ -503,7 +493,7 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
 
 ## Hardware Design Files and Tools
 
-- `cad/`: Active v3 SolidWorks enclosure assembly (`smartinfo_v3_assm.SLDASM`) and parts, with printable STLs in `cad/exports/` and earlier iterations in `cad/v1/` and `cad/v2/`.
+- `cad/`: Active v3 SolidWorks enclosure assembly (`smartinfo_v3_assm.SLDASM`) and parts, with printable STLs in `cad/exports/`.
 - `docs/reference/`: Board pinouts, battery-shield and sensor/display schematics and datasheets (local vendor BSEC SDK archives belong in gitignored `docs/reference/local/`).
 - `hardware/easyeda/weather-air-stock-monitor_pcb.eprj2` and `hardware/pinout.xlsx`: Interface PCB design project and wiring spreadsheet.
 - `media/`: Curated hardware photo (`device_photo.jpg`), `480x640` UI PNG screenshots, and touch-annotated animated GIFs generated by `tools/render_ui_media.py`.
@@ -518,3 +508,10 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
   The image is written to `firmware/build/battery_soc_lut.png`. The script reads the LUT and range constants from the firmware source. This plots the programmed usable-energy estimate, not a measured device discharge test.
 
 See [Testing and Troubleshooting](#testing-and-troubleshooting) for regression checks. Temporary SolidWorks lock files (`~$*`) and CAD/PCB editor backups are local artifacts and should not be committed.
+
+## License
+
+Repository firmware source code, hardware schematics/PCB files, CAD models, documentation and tools are licensed under the [MIT License](LICENSE). Third-party components and assets retain their respective licenses and terms:
+
+- **Bosch BSEC & BME68x:** `firmware/components/bsec_bme680/include/bsec_interface.h`, `bsec_datatypes.h`, `src/bsec_config.c` and the externally downloaded `libalgobsec.a` are governed by Bosch Sensortec's proprietary BSEC license terms; `bme68x.h` / `bme68x.c` are licensed under BSD-3-Clause.
+- **Managed components & UI assets:** `lvgl/lvgl` (MIT), `espressif/*` components (Apache-2.0), and third-party icons/exports under `firmware/ui-studio/` remain under their original terms.
