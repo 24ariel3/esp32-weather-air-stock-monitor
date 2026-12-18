@@ -4,17 +4,24 @@
 
 **Weather, Air & Stock Monitor** (`esp32-weather-air-stock-monitor`) is an ESP32 touch dashboard combining indoor environmental sensing, stock quotes, five-day weather forecasts and device settings. It uses **LVGL 9.1.0**, **ESP-IDF v5.4.0** and **SquareLine Studio**, with an always-on display and battery-aware operation.
 
-## UI Screenshots
+## UI Screenshots & Walkthrough
 
-The touch interface combines weather, environmental sensing, stock quotes and device settings. Click a screenshot to view it at full size.
+The touch interface combines weather, environmental sensing, stock quotes and device settings. Click any image or animation to view it at full `480x640` resolution (`2x` nearest-neighbor capture from the offscreen LVGL 9 simulator).
 
-| Dashboard | Expanded details | Network setup |
+| Interactive walkthrough | Dashboard | Expanded details |
 | --- | --- | --- |
-| [<img src="media/screen_1.jpg" alt="Main dashboard with forecast, environmental readings, stock quotes and status bar" width="220">](media/screen_1.jpg) | [<img src="media/screen_1_extendend.jpg" alt="Dashboard with expanded forecast and stock details" width="220">](media/screen_1_extendend.jpg) | [<img src="media/screen_2.jpg" alt="Network settings with Wi-Fi selection, password entry and on-screen keyboard" width="220">](media/screen_2.jpg) |
+| [<img src="media/hero_overview.gif" alt="Hero UI walkthrough expanding forecast and stock details and cycling all settings tabs" width="230">](media/hero_overview.gif) | [<img src="media/screen1_dashboard.png" alt="Main dashboard with Tel Aviv forecast, BME680 readings, market-open QCOM and VOO quotes and status bar" width="230">](media/screen1_dashboard.png) | [<img src="media/screen1_expanded.png" alt="Dashboard with expanded Day 1 forecast and VOO stock details" width="230">](media/screen1_expanded.png) |
 
-- **Dashboard:** The header shows time, date, Wi-Fi status and battery percentage. Below it are a five-day forecast, an air-quality indicator, temperature, humidity, pressure, gas-related readings and two stock quotes with their price changes. CO2-equivalent and VOC values are estimates provided by BSEC.
-- **Expanded details:** Additional panels show information for a selected forecast day and a selected stock, including previous close, daily high and daily low, while keeping the rest of the dashboard visible.
-- **Network setup:** Scan for available Wi-Fi networks, select a network and enter its password using the on-screen keyboard. The tab bar also provides access to stock selection, weather configuration and device settings.
+- **Dashboard:** The header shows time, date, Wi-Fi status and battery percentage. Below it are a five-day forecast, an air-quality indicator, temperature, humidity, pressure, gas-related readings and two stock quotes with market-open ticker coloring and price changes. CO2-equivalent and VOC values are estimates provided by BSEC.
+- **Expanded details:** Tapping any forecast day or stock card reveals extra metrics (current weather/UV/precipitation or previous close, daily high and daily low) while keeping the rest of the dashboard visible.
+
+### Configuration Tabs
+
+Tapping the header bar (or long-pressing a stock card or forecast strip) opens the tabbed settings screen with an on-screen keyboard (`Network`, `Stocks`, `Weather`) or brightness and battery counters (`Settings`).
+
+| Network | Stocks | Weather | Settings |
+| --- | --- | --- | --- |
+| [<img src="media/screen2_network.png" alt="Network tab with scanned Wi-Fi dropdown, password field and on-screen keyboard" width="175">](media/screen2_network.png) | [<img src="media/screen2_stocks.png" alt="Stocks tab with ticker entry, slot selector and on-screen keyboard" width="175">](media/screen2_stocks.png) | [<img src="media/screen2_weather.png" alt="Weather tab showing Tel Aviv city search, coordinates and on-screen keyboard" width="175">](media/screen2_weather.png) | [<img src="media/screen2_settings.png" alt="Settings tab with brightness slider, battery millivolts and percentage, and runtime counters" width="175">](media/screen2_settings.png) |
 
 ## Contents
 
@@ -29,6 +36,12 @@ The touch interface combines weather, environmental sensing, stock quotes and de
 - [Hardware Design Files and Tools](#hardware-design-files-and-tools)
 
 ## Features and Operation
+
+### Interactive Touch Flows
+
+| Wi-Fi setup | Change stock ticker | Change weather city | Brightness & runtime |
+| --- | --- | --- | --- |
+| [<img src="media/feature_wifi_setup.gif" alt="Scanning Wi-Fi networks, selecting an SSID, entering a password and connecting" width="175">](media/feature_wifi_setup.gif) | [<img src="media/feature_stock_change.gif" alt="Long-pressing a stock card, entering NVDA and refreshing the live quote" width="175">](media/feature_stock_change.gif) | [<img src="media/feature_weather_city.gif" alt="Long-pressing the forecast strip, changing Tel Aviv to London and refreshing the forecast" width="175">](media/feature_weather_city.gif) | [<img src="media/feature_settings.gif" alt="Dragging the brightness slider on the Settings tab with live battery and runtime counters" width="175">](media/feature_settings.gif) |
 
 ### Dashboard and Touch Controls
 
@@ -487,7 +500,8 @@ After changing the shield or pulse timing, verify GPIO33/KEY and test NORMAL mod
 - `cad/`: Active v3 SolidWorks enclosure assembly (`smartinfo_v3_assm.SLDASM`) and parts, with printable STLs in `cad/exports/` and earlier iterations in `cad/v1/` and `cad/v2/`.
 - `docs/reference/`: Board pinouts, battery-shield and sensor/display schematics and datasheets (local vendor BSEC SDK archives belong in gitignored `docs/reference/local/`).
 - `hardware/easyeda/weather-air-stock-monitor_pcb.eprj2` and `hardware/pinout.xlsx`: Interface PCB design project and wiring spreadsheet.
-- `media/`: Dashboard and expanded-screen reference photos.
+- `media/`: Curated `480x640` UI PNG screenshots and touch-annotated animated GIFs generated by `tools/render_ui_media.py`.
+- `tools/render_ui_media.py`: Build and run the host offscreen LVGL 9 UI simulator (`tools/ui_sim/`) to regenerate the `480x640` PNGs and GIFs in `media/`. Requires MinGW `gcc` on PATH, Python 3.x, Pillow, and resolved `firmware/managed_components/lvgl__lvgl/`.
 - `tools/plot_battery_soc_lut.py`: Plot the programmed voltage-to-charge estimate. Requires Python and Matplotlib; run from the repository root:
 
   ```powershell

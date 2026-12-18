@@ -5,7 +5,7 @@
 - **`hardware/`:** EasyEDA interface PCB (`hardware/easyeda/weather-air-stock-monitor_pcb.eprj2`) and `hardware/pinout.xlsx` (`hardware/exports/` for exported PDFs/Gerbers).
 - **`cad/`:** Active SolidWorks v3 enclosure assembly (`smartinfo_v3_assm.SLDASM`) and parts kept together at `cad/` root (preserves SolidWorks mates), printable STLs in `cad/exports/`, earlier iterations in `cad/v1/` and `cad/v2/`, and raw GrabCAD packs in gitignored `cad/downloads/`.
 - **`docs/`:** Engineering specs in `docs/specs/` and datasheets/schematics in `docs/reference/` (vendor BSEC SDK archives live in gitignored `docs/reference/local/`).
-- **`media/`:** Curated README screenshots (`media/screen_*.jpg`); raw photos/videos live in gitignored `media/raw/`.
+- **`media/`:** Curated README screenshots (`*.png`) and animated flows (`*.gif`); raw photos/videos live in gitignored `media/raw/`.
 - **`tools/`:** Host regression tests (`test_power_efficiency.py`), OTA helper/tests (`ota_update.ps1`, `test_ota.py`), and LUT plotting (`plot_battery_soc_lut.py`).
 
 ## Build, Test, and Development Commands
